@@ -1,0 +1,45 @@
+# .forgejo/workflows/publish.yml: added to every repo with publish=yes by git/rollout.py.
+#
+# Nothing reaches GitHub until you approve it:
+#   - the default branch (main, or master in a few repos): only when you press the button,
+#     Forgejo -> repo -> Actions -> "publish" -> Run workflow. Merging into main does NOT publish.
+#   - release tags (v1.2.3): pushing the tag is the approval, it publishes right away.
+# Never forces: if GitHub has commits Forgejo doesn't, the job goes red instead of overwriting them.
+# Branches other than the default never leave Forgejo, even if picked in the Run workflow menu.
+#
+# Needs (set by git/rollout.py): secret PUBLISH_TOKEN (fine-grained GitHub token,
+# Contents: read & write on the published repos) and variable PUBLISH_OWNER, on the "carino"
+# org and on your user (for your personal repos).
+name: publish
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+jobs:
+  github:
+    if: github.ref_type == 'tag' || github.ref_name == github.event.repository.default_branch
+    runs-on: docker
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Push to GitHub (no force)
+        env:
+          TOKEN: ${{ secrets.PUBLISH_TOKEN }}
+          OWNER: ${{ vars.PUBLISH_OWNER }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          REPO: ${{ github.event.repository.name }}
+        run: |
+          set -eu
+          [ -n "$TOKEN" ] && [ -n "$OWNER" ] || { echo "PUBLISH_TOKEN / PUBLISH_OWNER not set"; exit 1; }
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+          push() { git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
+                       push "https://github.com/$OWNER/$REPO.git" "$@"; }
+          if [ "$REF_TYPE" = tag ]; then
+            push "refs/tags/$REF_NAME"
+          else
+            push "HEAD:refs/heads/$REF_NAME"
+          fi
+          echo "Published $REF_NAME to https://github.com/$OWNER/$REPO"
