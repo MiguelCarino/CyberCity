@@ -498,6 +498,27 @@ in mid-air are not a calmer drift, they are a scatter of dots hanging in the sky
 the flag on, every world's own elements produce **no** step over a third of full scale anywhere and
 an empty 3-20 Hz band, in every weather state.
 
+## Dependencies per platform
+
+| | Use | Rebuild (`node build.js`) | Offline tools (`tools/`) |
+|---|---|---|---|
+| **Linux** | any current browser, from `file://` too | Node 20+, no packages | Node; Python 3 with Pillow and numpy; Liberation Mono for `topng.py` |
+| **macOS** | any current browser | Node 20+ | the same from Homebrew; `topng.py` falls back to SF Mono or Menlo |
+| **Windows** | any current browser | Node 20+ | Node, Python 3 with Pillow and numpy; `topng.py` finds no font there and uses Pillow's bitmap default |
+
+```
+# Fedora (on an Atomic desktop, inside a toolbox)
+sudo dnf install nodejs python3-pillow python3-numpy liberation-mono-fonts
+# Debian 13+ / Ubuntu
+sudo apt install nodejs python3-pil python3-numpy fonts-liberation
+# macOS, Homebrew
+brew install node pillow numpy
+# Windows
+winget install --id OpenJS.NodeJS.LTS
+winget install --id Python.Python.3.13
+py -m pip install pillow numpy
+```
+
 ## Running it
 
 Open `index.html` — over `file://` or any static server, as long as the `w/` folder sits next to
