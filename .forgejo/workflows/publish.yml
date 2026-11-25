@@ -1,24 +1,31 @@
 # .forgejo/workflows/publish.yml: added to every repo with publish=yes by git/rollout.py.
 #
-# Nothing reaches GitHub until you approve it:
-#   - the default branch (main, or master in a few repos): only when you press the button,
-#     Forgejo -> repo -> Actions -> "publish" -> Run workflow. Merging into main does NOT publish.
-#   - release tags (v1.2.3): pushing the tag is the approval, it publishes right away.
+# Nothing reaches GitHub until you approve it, with this one button:
+#   Forgejo -> repo -> Actions -> "publish" -> Run workflow (branch: the default one, main or master)
+#   - release empty: pushes the default branch. Merging into main does NOT publish.
+#   - release v1.2.3: pushes that tag, then makes (or updates) the GitHub release from the Forgejo one:
+#     its name, notes, pre-release flag and every file the release builds attached
+#     (.forgejo/workflows/release.yml, ci/release-upload). Pushing a tag to Forgejo publishes
+#     nothing by itself: check the Forgejo release first, then press this.
+#     GitHub's own workflows for that tag (the Windows builds) then add their files to the same release.
 # Never forces: if GitHub has commits Forgejo doesn't, the job goes red instead of overwriting them.
 # Branches other than the default never leave Forgejo, even if picked in the Run workflow menu.
 #
 # Needs (set by git/rollout.py): secret PUBLISH_TOKEN (fine-grained GitHub token,
-# Contents: read & write on the published repos) and variable PUBLISH_OWNER, on the "carino"
-# org and on your user (for your personal repos).
+# Contents: read & write on the published repos: that covers releases) and variable PUBLISH_OWNER, on
+# the "carino" org and on your user (for your personal repos).
 name: publish
 on:
   workflow_dispatch:
-  push:
-    tags: ['v*']
+    inputs:
+      release:
+        description: 'Release to publish: its tag (v1.2.3). Empty: publish the default branch'
+        required: false
+        default: ''
 
 jobs:
   github:
-    if: github.ref_type == 'tag' || github.ref_name == github.event.repository.default_branch
+    if: github.ref_name == github.event.repository.default_branch
     runs-on: docker
     steps:
       - uses: actions/checkout@v4
@@ -28,7 +35,7 @@ jobs:
         env:
           TOKEN: ${{ secrets.PUBLISH_TOKEN }}
           OWNER: ${{ vars.PUBLISH_OWNER }}
-          REF_TYPE: ${{ github.ref_type }}
+          RELEASE: ${{ github.event.inputs.release }}
           REF_NAME: ${{ github.ref_name }}
           REPO: ${{ github.event.repository.name }}
         run: |
@@ -37,9 +44,78 @@ jobs:
           auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
           push() { git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
                        push "https://github.com/$OWNER/$REPO.git" "$@"; }
-          if [ "$REF_TYPE" = tag ]; then
-            push "refs/tags/$REF_NAME"
+          if [ -n "$RELEASE" ]; then
+            case "$RELEASE" in v[0-9]*) ;; *) echo "a release is a tag like v1.2.3, not '$RELEASE'"; exit 1 ;; esac
+            git rev-parse -q --verify "refs/tags/$RELEASE" >/dev/null || { echo "Forgejo has no tag $RELEASE"; exit 1; }
+            push "refs/tags/$RELEASE"
+            echo "Published the tag $RELEASE to https://github.com/$OWNER/$REPO"
           else
             push "HEAD:refs/heads/$REF_NAME"
+            echo "Published $REF_NAME to https://github.com/$OWNER/$REPO"
           fi
-          echo "Published $REF_NAME to https://github.com/$OWNER/$REPO"
+      - name: The GitHub release, from the Forgejo release
+        if: github.event.inputs.release != ''
+        env:
+          TOKEN: ${{ secrets.PUBLISH_TOKEN }}
+          OWNER: ${{ vars.PUBLISH_OWNER }}
+          RELEASE: ${{ github.event.inputs.release }}
+          REPO: ${{ github.event.repository.name }}
+          FORGEJO: ${{ github.server_url }}
+          FORGEJO_REPO: ${{ github.repository }}
+          FORGEJO_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json, os, sys, tempfile, urllib.error, urllib.parse, urllib.request
+          tag, owner, repo = os.environ["RELEASE"], os.environ["OWNER"], os.environ["REPO"]
+          fj = f"{os.environ['FORGEJO'].rstrip('/')}/api/v1/repos/{os.environ['FORGEJO_REPO']}"
+          gh = f"https://api.github.com/repos/{owner}/{repo}"
+          GH = {"Authorization": f"Bearer {os.environ['TOKEN']}", "Accept": "application/vnd.github+json",
+                "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "carino-publish"}
+          FJ = {"Authorization": f"token {os.environ['FORGEJO_TOKEN']}", "Accept": "application/json"}
+
+          def call(method, url, headers, body=None, data=None, ctype=None, length=None):
+              if body is not None:
+                  data, ctype = json.dumps(body).encode(), "application/json"
+              h = dict(headers, **({"Content-Type": ctype} if ctype else {}),
+                       **({"Content-Length": str(length)} if length is not None else {}))
+              req = urllib.request.Request(url, data=data, method=method, headers=h)
+              try:
+                  with urllib.request.urlopen(req, timeout=900) as r:
+                      raw = r.read()
+                      return r.status, (json.loads(raw) if raw else None)
+              except urllib.error.HTTPError as e:
+                  return e.code, e.read().decode(errors="replace")
+
+          q = urllib.parse.quote(tag)
+          code, rel = call("GET", f"{fj}/releases/tags/{q}", FJ)
+          if code != 200:
+              print(f"Forgejo has no release for {tag} (only the tag): GitHub gets a release with no files.")
+              rel = {"name": tag, "body": "", "prerelease": "-" in tag, "assets": []}
+          meta = {"name": rel.get("name") or tag, "body": rel.get("body") or "", "prerelease": bool(rel.get("prerelease"))}
+          code, ghr = call("GET", f"{gh}/releases/tags/{q}", GH)
+          if code == 200:   # GitHub's own tag workflows (Windows) may have made it first
+              code, ghr = call("PATCH", f"{gh}/releases/{ghr['id']}", GH, meta)
+          else:
+              code, ghr = call("POST", f"{gh}/releases", GH,
+                               dict(meta, tag_name=tag, make_latest="false" if meta["prerelease"] else "true"))
+          if code not in (200, 201):
+              sys.exit(f"couldn't make the GitHub release: {code} {ghr}")
+          have = {a["name"]: a["id"] for a in ghr.get("assets", [])}
+          for a in rel.get("assets") or []:
+              name = a["name"]
+              with tempfile.TemporaryFile() as f:
+                  with urllib.request.urlopen(urllib.request.Request(a["browser_download_url"], headers=FJ),
+                                              timeout=900) as r:
+                      while chunk := r.read(1 << 20):
+                          f.write(chunk)
+                  size = f.tell()
+                  f.seek(0)
+                  if name in have:
+                      call("DELETE", f"{gh}/releases/assets/{have[name]}", GH)
+                  up = f"https://uploads.github.com/repos/{owner}/{repo}/releases/{ghr['id']}/assets?name={urllib.parse.quote(name)}"
+                  code, res = call("POST", up, GH, data=f, ctype="application/octet-stream", length=size)
+                  if code != 201:
+                      sys.exit(f"uploading {name} to GitHub failed: {code} {res}")
+                  print(f"attached {name} ({size / 1e6:.1f} MB)")
+          print(ghr["html_url"])
+          PY
