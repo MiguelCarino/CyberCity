@@ -10,10 +10,14 @@
 #     GitHub's own workflows for that tag (the Windows builds) then add their files to the same release.
 # Never forces: if GitHub has commits Forgejo doesn't, the job goes red instead of overwriting them.
 # Branches other than the default never leave Forgejo, even if picked in the Run workflow menu.
+# Owners only: anyone with write can press Run workflow, so the first step checks who did (the carino org's Owners,
+# a personal repo's owner) and stops anyone else. It also prints when the GitHub token expires (a warning in its last
+# 3 weeks; git-tools' token-check.yml warns every Monday too) and stops with how to renew it once GitHub refuses it.
 #
 # Needs (set by git/rollout.py): secret PUBLISH_TOKEN (fine-grained GitHub token,
 # Contents: read & write on the published repos: that covers releases) and variable PUBLISH_OWNER, on
-# the "carino" org and on your user (for your personal repos).
+# the "carino" org and on your user (for your personal repos). RELEASE_READ_TOKEN (org secret, read-only, made by
+# install-all.sh): who pressed it, and the release's files (a job's own token gets 404 for them).
 name: publish
 on:
   workflow_dispatch:
@@ -28,6 +32,59 @@ jobs:
     if: github.ref_name == github.event.repository.default_branch
     runs-on: docker
     steps:
+      - name: Owners only, and the GitHub token
+        env:
+          ACTOR: ${{ github.actor }}
+          READ_TOKEN: ${{ secrets.RELEASE_READ_TOKEN }}
+          TOKEN: ${{ secrets.PUBLISH_TOKEN }}
+          OWNER: ${{ vars.PUBLISH_OWNER }}
+          REPO: ${{ github.event.repository.name }}
+          FORGEJO: ${{ github.server_url }}
+          FORGEJO_REPO: ${{ github.repository }}
+        run: |
+          python3 - <<'PY'
+          import datetime, json, os, sys, urllib.error, urllib.parse, urllib.request
+          e = os.environ
+          if not e["READ_TOKEN"]:
+              sys.exit("The org secret RELEASE_READ_TOKEN is missing (sudo install-all.sh on the Beelink makes it).")
+          url = (f"{e['FORGEJO'].rstrip('/')}/api/v1/repos/{e['FORGEJO_REPO']}/collaborators/"
+                 f"{urllib.parse.quote(e['ACTOR'])}/permission")
+          try:
+              with urllib.request.urlopen(urllib.request.Request(url, headers={"Authorization": f"token {e['READ_TOKEN']}"}),
+                                          timeout=30) as r:
+                  perm = json.load(r).get("permission")
+          except urllib.error.HTTPError as ex:
+              sys.exit(f"Couldn't check who pressed Publish ({ex.code}).")
+          if perm not in ("owner", "admin"):
+              sys.exit(f"Only Carino's owners publish to GitHub, and {e['ACTOR']} has {perm} access here. "
+                       "Ask an owner to press Publish.")
+          print(f"Started by {e['ACTOR']} ({perm}).")
+          if not (e["TOKEN"] and e["OWNER"]):
+              sys.exit("PUBLISH_TOKEN / PUBLISH_OWNER not set (git/rollout.py sets them).")
+          renew = ("Make a new one: github.com -> Settings -> Developer settings -> Fine-grained tokens, expiry 1 year, the "
+                   "published repos, Contents: Read and write. Then Forgejo -> carino -> Settings -> Actions -> Secrets -> "
+                   "PUBLISH_TOKEN (and the same on your user, for your personal repos).")
+          req = urllib.request.Request(f"https://api.github.com/repos/{e['OWNER']}/{e['REPO']}",
+                                       headers={"Authorization": f"Bearer {e['TOKEN']}", "User-Agent": "carino-publish",
+                                                "Accept": "application/vnd.github+json"})
+          try:
+              with urllib.request.urlopen(req, timeout=30) as r:
+                  exp = r.headers.get("github-authentication-token-expiration")
+          except urllib.error.HTTPError as ex:
+              if ex.code == 401:
+                  sys.exit(f"GitHub refused PUBLISH_TOKEN: expired or revoked. {renew}")
+              if ex.code == 404:
+                  sys.exit(f"GitHub has no repo {e['OWNER']}/{e['REPO']}, or the token can't see it: make an empty one "
+                           "with that name, and give the token access to it.")
+              sys.exit(f"GitHub answered {ex.code}.")
+          if exp:
+              left = (datetime.datetime.strptime(exp[:19], "%Y-%m-%d %H:%M:%S") - datetime.datetime.utcnow()).days
+              print(f"PUBLISH_TOKEN expires {exp} ({left} days).")
+              if left < 21:
+                  print(f"::warning::PUBLISH_TOKEN expires in {left} days. {renew}")
+          else:
+              print("PUBLISH_TOKEN doesn't expire.")
+          PY
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -62,7 +119,8 @@ jobs:
           REPO: ${{ github.event.repository.name }}
           FORGEJO: ${{ github.server_url }}
           FORGEJO_REPO: ${{ github.repository }}
-          FORGEJO_TOKEN: ${{ github.token }}
+          # A job's own token gets 404 for a release's files: the read-only org token can download them
+          FORGEJO_TOKEN: ${{ secrets.RELEASE_READ_TOKEN }}
         run: |
           python3 - <<'PY'
           import json, os, sys, tempfile, urllib.error, urllib.parse, urllib.request
