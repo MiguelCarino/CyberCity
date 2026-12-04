@@ -15,7 +15,7 @@
 # 3 weeks; git-tools' token-check.yml warns every Monday too) and stops with how to renew it once GitHub refuses it.
 #
 # Needs (set by git/rollout.py): secret PUBLISH_TOKEN (fine-grained GitHub token,
-# Contents: read & write on the published repos: that covers releases) and variable PUBLISH_OWNER, on
+# Contents and Workflows: read & write on the published repos: that covers releases and .github/workflows) and variable PUBLISH_OWNER, on
 # the "carino" org and on your user (for your personal repos). RELEASE_READ_TOKEN (org secret, read-only, made by
 # install-all.sh): who pressed it, and the release's files (a job's own token gets 404 for them).
 name: publish
@@ -62,7 +62,7 @@ jobs:
           if not (e["TOKEN"] and e["OWNER"]):
               sys.exit("PUBLISH_TOKEN / PUBLISH_OWNER not set (git/rollout.py sets them).")
           renew = ("Make a new one: github.com -> Settings -> Developer settings -> Fine-grained tokens, expiry 1 year, the "
-                   "published repos, Contents: Read and write. Then Forgejo -> carino -> Settings -> Actions -> Secrets -> "
+                   "published repos, Contents and Workflows: Read and write. Then Forgejo -> carino -> Settings -> Actions -> Secrets -> "
                    "PUBLISH_TOKEN (and the same on your user, for your personal repos).")
           req = urllib.request.Request(f"https://api.github.com/repos/{e['OWNER']}/{e['REPO']}",
                                        headers={"Authorization": f"Bearer {e['TOKEN']}", "User-Agent": "carino-publish",
