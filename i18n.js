@@ -8,6 +8,7 @@
 
 const I18N = {
     es: {
+        'JavaScript licence information': 'Información de licencias de JavaScript',
         'Late shift.': 'Turno nocturno.',
         'Good morning.': 'Buenos días.',
         'Good afternoon.': 'Buenas tardes.',
@@ -35,6 +36,7 @@ const I18N = {
         'No sound. Nothing is sent anywhere.': 'Sin sonido. No se envía nada a ningún sitio.',
     },
     'pt-BR': {
+        'JavaScript licence information': 'Informações de licença do JavaScript',
         'Late shift.': 'Turno da noite.',
         'Good morning.': 'Bom dia.',
         'Good afternoon.': 'Boa tarde.',
@@ -62,6 +64,7 @@ const I18N = {
         'No sound. Nothing is sent anywhere.': 'Sem som. Nada é enviado a lugar nenhum.',
     },
     ja: {
+        'JavaScript licence information': 'JavaScriptのライセンス情報',
         'Late shift.': '夜勤お疲れさま。',
         'Good morning.': 'おはようございます。',
         'Good afternoon.': 'こんにちは。',
@@ -89,6 +92,7 @@ const I18N = {
         'No sound. Nothing is sent anywhere.': '音はありません。どこにも何も送信しません。',
     },
     ru: {
+        'JavaScript licence information': 'Сведения о лицензиях JavaScript',
         'Late shift.': 'Ночная смена.',
         'Good morning.': 'Доброе утро.',
         'Good afternoon.': 'Добрый день.',

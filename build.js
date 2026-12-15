@@ -344,6 +344,7 @@ ${BASELINE}<!-- Theme before first paint, so neither theme flashes the other:
      (shared across *.carino.systems) > localStorage > Gold & Black. -->
 <meta name="theme-color" content="#050505" id="carinoThemeColor">
 <script>
+// @license magnet:?xt=urn:btih:0b31508aeb0634b347b8270c7bee4d411b5d4109&dn=agpl-3.0.txt AGPL-3.0
 (function () {
   var d = document.documentElement, t = null;
   function pick(v) { return v === 'gold' ? 'gold' : (v === 'color' || v === 'colour') ? 'color' : null; }
@@ -356,6 +357,7 @@ ${BASELINE}<!-- Theme before first paint, so neither theme flashes the other:
   var meta = document.getElementById('carinoThemeColor');
   if (meta) meta.content = t === 'gold' ? '#050505' : (dark ? '#0e1420' : '#eef3fc');
 })();
+// @license-end
 </script>
 <link rel="stylesheet" href="fonts/carino-fonts.css">
 <link rel="stylesheet" href="carino-ui.css">
@@ -441,7 +443,10 @@ ${BASELINE}<!-- Theme before first paint, so neither theme flashes the other:
   </div>
 </div>
 ${chunks.map(c => '<script src="' + c.rel + '?v=' + crypto.createHash('sha1').update(c.text).digest('hex').slice(0, 10) + '"></script>\n').join('')}<script>
-${bundle}</script>
+// @license magnet:?xt=urn:btih:0b31508aeb0634b347b8270c7bee4d411b5d4109&dn=agpl-3.0.txt AGPL-3.0
+${bundle}
+// @license-end
+</script>
 <script src="carino-navbar.js" data-app="CyberCity" data-repo="CyberCity" data-immersive defer></script>
 <script src="carino-theme.js" data-mark="logo.svg" data-mark-color="logo-color.svg" defer></script>
 <script src="carino-lang.js" defer></script>
