@@ -27,6 +27,7 @@
      (shared across *.carino.systems) > localStorage > Gold & Black. -->
 <meta name="theme-color" content="#050505" id="carinoThemeColor">
 <script>
+// @license magnet:?xt=urn:btih:0b31508aeb0634b347b8270c7bee4d411b5d4109&dn=agpl-3.0.txt AGPL-3.0
 (function () {
   var d = document.documentElement, t = null;
   function pick(v) { return v === 'gold' ? 'gold' : (v === 'color' || v === 'colour') ? 'color' : null; }
@@ -39,6 +40,7 @@
   var meta = document.getElementById('carinoThemeColor');
   if (meta) meta.content = t === 'gold' ? '#050505' : (dark ? '#0e1420' : '#eef3fc');
 })();
+// @license-end
 </script>
 <link rel="stylesheet" href="fonts/carino-fonts.css">
 <link rel="stylesheet" href="carino-ui.css">
@@ -135,6 +137,7 @@
 <script src="w/jp.js?v=fa656c3016"></script>
 <script src="w/moon.js?v=b38866aba9"></script>
 <script>
+// @license magnet:?xt=urn:btih:0b31508aeb0634b347b8270c7bee4d411b5d4109&dn=agpl-3.0.txt AGPL-3.0
 (function () {
 'use strict';
 var W = (function (o) { delete self.CCW; return function (k) { if (o[k]) try { o[k](CC); } catch (e) { console.error(k, e); } }; })(self.CCW || {});
@@ -12342,7 +12345,12 @@ W("elements/west_town.js");
 })(CC);
 
 })();
+// @license-end
 </script>
+<!-- The navbar's About window shows this in its Licence tab. -->
+<div data-carino-licence hidden>
+  <p class="cn-third"><span data-i18n>JavaScript: every script this page runs is free software, listed with its licence and source for GNU LibreJS.</span> <a href="jslicense.html" rel="jslicense">jslicense.html</a></p>
+</div>
 <script src="carino-navbar.js" data-app="CyberCity" data-repo="CyberCity" data-license="AGPL-3.0" data-immersive defer></script>
 <script src="carino-theme.js" data-mark="logo.svg" data-mark-color="logo-color.svg" defer></script>
 <script src="carino-lang.js" defer></script>
