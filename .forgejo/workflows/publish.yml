@@ -85,9 +85,45 @@ jobs:
           else:
               print("PUBLISH_TOKEN doesn't expire.")
           PY
+      # actions/checkout makes a SHA-1 repository and can't fetch a SHA-256 one ("mismatched algorithms"), so those
+      # (GOG-Replay) are fetched with plain git instead; SHA-1 repositories keep actions/checkout.
+      - name: Hash format
+        id: hash
+        env:
+          READ_TOKEN: ${{ secrets.RELEASE_READ_TOKEN }}
+          FORGEJO: ${{ github.server_url }}
+          FORGEJO_REPO: ${{ github.repository }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request
+          e = os.environ
+          req = urllib.request.Request(f"{e['FORGEJO'].rstrip('/')}/api/v1/repos/{e['FORGEJO_REPO']}",
+                                       headers={"Authorization": "token " + e["READ_TOKEN"]})
+          with urllib.request.urlopen(req, timeout=30) as r:
+              fmt = json.load(r).get("object_format_name") or "sha1"
+          print("Hash format:", fmt)
+          with open(e["GITHUB_OUTPUT"], "a") as out:
+              out.write(f"format={fmt}\n")
+          PY
       - uses: actions/checkout@v4
+        if: steps.hash.outputs.format != 'sha256'
         with:
           fetch-depth: 0
+      - name: Check out (SHA-256)
+        if: steps.hash.outputs.format == 'sha256'
+        env:
+          TOKEN: ${{ github.token }}
+          FORGEJO: ${{ github.server_url }}
+          FORGEJO_REPO: ${{ github.repository }}
+          REF: ${{ github.ref }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -eu
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+          git init -q --object-format=sha256 .
+          git -c "http.extraHeader=AUTHORIZATION: basic $auth" fetch -q --tags \
+            "${FORGEJO%/}/$FORGEJO_REPO.git" "+$REF:$REF"
+          git checkout -q --detach "$SHA"
       - name: Push to GitHub (no force)
         env:
           TOKEN: ${{ secrets.PUBLISH_TOKEN }}
