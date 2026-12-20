@@ -25,6 +25,8 @@ on:
       release:
         description: 'Release to publish: its tag (v1.2.3). Empty: publish the default branch'
         required: false
+        # Forgejo 15 draws no box for an input without a type, and drops its value
+        type: string
         default: ''
 
 jobs:
