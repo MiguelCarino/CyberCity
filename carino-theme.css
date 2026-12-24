@@ -38,10 +38,18 @@
   --text:          #1f1f1f;   /* 16.1:1 */
   --text-sec:      #444746;   /*  9.4:1 */
   --text-muted:    #5f6368;   /*  6.1:1 on white, 5.0:1 on --bg-elev */
-  --ok:            #137333;
-  --warn:          #9a5b00;
-  --err:           #c5221f;
-  --info:          #007b83;
+  /* status: pulled apart in lightness so each pair stays >= 25 dE (CIE76) in
+     normal vision and under protan and deutan, and >= 20 from --accent; all
+     >= 4.5:1 on the well. The margins are thin (about 0.3 dE): change one and
+     re-measure all of them. Tritan is the exception here: a green and a blue
+     that read as green and blue next to the blue accent cannot also stay 25
+     apart without blue cones, so the closest pair is 18 there, --ok is 6 from
+     the accent, and the shapes carry it (DESIGN.md, "Colourful light and
+     tritanopia"). */
+  --ok:            #176d54;
+  --warn:          #9d4206;
+  --err:           #7f0a20;
+  --info:          #0f2385;
   --stage-grad:    radial-gradient(760px 340px at 18% -14%, rgba(66,133,244,0.16) 0%, transparent 70%),
                    radial-gradient(640px 300px at 84% -10%, rgba(234,67,53,0.09) 0%, transparent 70%),
                    radial-gradient(700px 260px at 50% 118%, rgba(52,168,83,0.08) 0%, transparent 70%),
@@ -77,11 +85,12 @@
   --ct-h5a: #33c3d4; --ct-h5b: #00838f;
   --ct-h6a: #f06aa8; --ct-h6b: #c2185b;
 
-  /* status surfaces (alerts, toasts): text / fill / hairline */
-  --ct-ok-fg:   #0d652d; --ct-ok-bg:   #e6f4ea; --ct-ok-line:   #a8dab5;
-  --ct-warn-fg: #8a4b00; --ct-warn-bg: #fef7e0; --ct-warn-line: #f6d47a;
-  --ct-err-fg:  #a50e0e; --ct-err-bg:  #fce8e6; --ct-err-line:  #f4b4ae;
-  --ct-info-fg: #00585e; --ct-info-bg: #e0f4f5; --ct-info-line: #93d5db;
+  /* status surfaces (alerts, toasts): text / fill / hairline.
+     The text is the status colour itself, so alerts stay as far apart as the tokens */
+  --ct-ok-fg:   var(--ok);   --ct-ok-bg:   #e6f4ea; --ct-ok-line:   #a8dab5;
+  --ct-warn-fg: var(--warn); --ct-warn-bg: #fef7e0; --ct-warn-line: #f6d47a;
+  --ct-err-fg:  var(--err);  --ct-err-bg:  #fce8e6; --ct-err-line:  #f4b4ae;
+  --ct-info-fg: var(--info); --ct-info-bg: #e8ebf8; --ct-info-line: #b3bce6;
   --ct-inline-code: rgba(31,31,31,0.07);
 
   /* command block: a light well, green output */
@@ -110,10 +119,12 @@
     --text:          #e3e3e3;
     --text-sec:      #c4c7c5;
     --text-muted:    #9aa0a6;   /* 5.4:1 on --bg-elev */
-    --ok:            #81c995;
-    --warn:          #fdd663;
-    --err:           #f28b82;
-    --info:          #78d9ec;
+    /* status, same bar as light: a spring green, amber, coral red, and a blue
+       that is darker than the accent blue */
+    --ok:            #23ffbd;
+    --warn:          #ffd450;
+    --err:           #fe7d61;
+    --info:          #69a0fc;
     --stage-grad:    radial-gradient(760px 340px at 18% -14%, rgba(138,180,248,0.14) 0%, transparent 70%),
                      radial-gradient(640px 300px at 84% -10%, rgba(242,139,130,0.08) 0%, transparent 70%),
                      radial-gradient(700px 260px at 50% 118%, rgba(129,201,149,0.06) 0%, transparent 70%),
@@ -138,10 +149,11 @@
     --ct-green:  #81c995;  --ct-purple: #c58af9;  --ct-teal:  #78d9ec;
     --ct-pink:   #ff8bcb;  --ct-indigo: #aab2f5;
 
-    --ct-ok-fg:   #a8dab5; --ct-ok-bg:   rgba(129,201,149,0.12); --ct-ok-line:   rgba(129,201,149,0.42);
-    --ct-warn-fg: #fde293; --ct-warn-bg: rgba(253,214,99,0.10);  --ct-warn-line: rgba(253,214,99,0.40);
-    --ct-err-fg:  #f6aea9; --ct-err-bg:  rgba(242,139,130,0.12); --ct-err-line:  rgba(242,139,130,0.45);
-    --ct-info-fg: #a1e4f2; --ct-info-bg: rgba(120,217,236,0.10); --ct-info-line: rgba(120,217,236,0.42);
+    /* info's fill stays at 0.10: at 0.12 its text drops under 4.5:1 on the well */
+    --ct-ok-fg:   var(--ok);   --ct-ok-bg:   rgba(35,255,189,0.10);  --ct-ok-line:   rgba(35,255,189,0.42);
+    --ct-warn-fg: var(--warn); --ct-warn-bg: rgba(255,212,80,0.10);  --ct-warn-line: rgba(255,212,80,0.40);
+    --ct-err-fg:  var(--err);  --ct-err-bg:  rgba(254,125,97,0.12);  --ct-err-line:  rgba(254,125,97,0.45);
+    --ct-info-fg: var(--info); --ct-info-bg: rgba(105,160,252,0.10); --ct-info-line: rgba(105,160,252,0.45);
     --ct-inline-code: rgba(227,227,227,0.10);
 
     --ct-term-bg: #0e0e0f; --ct-term-ink: #81c995;
@@ -209,7 +221,9 @@
 :root[data-carino-theme="color"] .pill.ok   { border-color: color-mix(in srgb, var(--ok) 40%, transparent);   background: color-mix(in srgb, var(--ok) 8%, transparent); }
 :root[data-carino-theme="color"] .pill.warn { border-color: color-mix(in srgb, var(--warn) 40%, transparent); background: color-mix(in srgb, var(--warn) 8%, transparent); }
 :root[data-carino-theme="color"] .pill.err  { border-color: color-mix(in srgb, var(--err) 40%, transparent);  background: color-mix(in srgb, var(--err) 8%, transparent); }
+:root[data-carino-theme="color"] .pill.info { border-color: color-mix(in srgb, var(--info) 40%, transparent); background: color-mix(in srgb, var(--info) 8%, transparent); }
 :root[data-carino-theme="color"] .live-chip.live { border-color: color-mix(in srgb, var(--ok) 45%, transparent); }
+:root[data-carino-theme="color"] .live-chip.sample { border-color: color-mix(in srgb, var(--info) 45%, transparent); }
 :root[data-carino-theme="color"] .live-chip.delayed,
 :root[data-carino-theme="color"] .live-chip.stale { border-color: color-mix(in srgb, var(--warn) 45%, transparent); }
 :root[data-carino-theme="color"] .delta.up   { background: color-mix(in srgb, var(--ok) 10%, transparent); }
@@ -312,7 +326,7 @@
 /* the sweep spans the words, not the whole row, so all four colours show */
 :root[data-carino-theme="color"] .guide-hero h1 { background-image: var(--ct-hero-text); width: fit-content; margin-inline: auto; }
 /* two lines on a phone: the box shrinks to the longer word, so its first letter starts green */
-@media (max-width: 480px) { :root[data-carino-theme="color"] .guide-hero h1 { width: min-content; } }
+@media (max-width: 640px) { :root[data-carino-theme="color"] .guide-hero h1 { width: min-content; } }
 :root[data-carino-theme="color"] .mark-big { filter: none; }
 :root[data-carino-theme="color"] .toc { background: var(--ct-glass); }
 :root[data-carino-theme="color"] .toc a.active { background: var(--ct-tonal); border-color: transparent; color: var(--ct-on-tonal); }
@@ -385,7 +399,11 @@
   -webkit-tap-highlight-color: transparent;
 }
 .ct-switch img { width: 28px; height: 28px; display: block; }
-.ct-switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* the navbar clips what is left of its first item, and the mark hangs 4px out
+   there: under keyboard focus it steps back in, so the whole ring shows */
+.ct-switch:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; margin: 0 4px 0 0; }
+/* phones: the mark keeps its size, the area a finger presses reaches 44px */
+@media (max-width: 640px) { .ct-switch { position: relative; } .ct-switch::before { content: ""; position: absolute; inset: -6px; } }
 .ct-switch .ct-switch-color,
 :root[data-carino-theme="color"] .ct-switch .ct-switch-gold { display: none; }
 :root[data-carino-theme="color"] .ct-switch .ct-switch-color { display: block; }
@@ -440,3 +458,18 @@
 :root[data-carino-theme="color"] .lh-motif:not(.cp-motif) { --accent: var(--ct-teal); }
 /* a heading kicker, not a control: it should not match the Play button below it */
 :root[data-carino-theme="color"] .lab-kicker { color: var(--ct-purple); }
+
+/* ============================================================
+   System settings. "More contrast": Colourful's edges reach 3:1
+   and its quiet text gets louder, as Gold & Black does in
+   carino-ui.css. Forced colours: gradient text is plain text.
+   ============================================================ */
+@media (prefers-contrast: more) {
+  :root[data-carino-theme="color"] { --border: #6b7385; --text-sec: #1f1f1f; --text-muted: #444746; }
+}
+@media (prefers-contrast: more) and (prefers-color-scheme: dark) {
+  :root[data-carino-theme="color"]:not([data-theme="light"]) { --border: #8792aa; --text-sec: #e3e3e3; --text-muted: #c4c7c5; }
+}
+@media (forced-colors: active) {
+  :root[data-carino-theme="color"] :is(.landing-hero, .short-hero) h1 .gold { background-image: none; color: CanvasText; -webkit-text-fill-color: CanvasText; }
+}
