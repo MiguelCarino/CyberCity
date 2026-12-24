@@ -26,10 +26,10 @@
       --text:          #ffffff;   /* primary text                      */
       --text-sec:      #a3a3a3;   /* secondary text                    */
       --text-muted:    #8a8a8a;   /* muted / labels                    */
-      --ok:            #22c55e;
+      --ok:            #6cf489;   /* light green and deep blue: the four stay apart for colour-blind eyes */
       --warn:          #eab308;
       --err:           #ef4444;
-      --info:          #38bdf8;   /* informational; the fourth toast state, previously a magic number */
+      --info:          #1399cd;   /* informational; the fourth status colour */
       --stage-grad:    radial-gradient(1200px 520px at 50% -12%, rgba(234,179,8,0.08) 0%, transparent 60%), linear-gradient(180deg,#0b0b0b 0%,#050505 100%);
       --gold-text:     linear-gradient(130deg,#fef08a 0%,#eab308 50%,#b45309 100%);
       --sans: 'IBM Plex Sans', system-ui, -apple-system, sans-serif;
@@ -71,20 +71,28 @@
        only these two inherited properties, so setting them on :root cascades to
        every scroll container. Keep both — neither engine reads the other's. */
     :root { scrollbar-width: thin; scrollbar-color: #3a3a3a transparent; }
+    /* native checkboxes, radios, ranges and progress bars take the accent too */
+    :root { accent-color: var(--accent); }
     ::-webkit-scrollbar { width: 8px; height: 8px; }
     ::-webkit-scrollbar-track { background: transparent; }
     ::-webkit-scrollbar-thumb { background: #3a3a3a; border-radius: 6px; }
     ::-webkit-scrollbar-thumb:hover { background: var(--accent-dim); }
     body {
       margin: 0; background: var(--bg); color: var(--text);
+      /* the inherited base: 15px, the one size that is not a step of the scale.
+         Text a component sizes itself always takes a --fs-* token. */
       font-family: var(--sans); font-size: 15px; line-height: 1.6;
       -webkit-font-smoothing: antialiased;
     }
     a { color: var(--accent); }
+    /* One focus ring fleet-wide: 2px of the accent, 2px off the control.
+       :where() keeps it at zero specificity, so a component that draws its
+       own focus (an input's border and glow, a menu row's fill) still wins. */
+    :where(a, button, input, select, textarea, summary, [tabindex], [role="button"], [role="switch"]):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     /* Components below set display:flex/grid; the hidden attribute still wins. */
     [hidden] { display: none !important; }
     code, .mono { font-family: var(--mono); }
-    /* ============ 3. typography ============ */
+    /* ============ typography ============ */
     .t-hero { font-family: var(--display); font-weight: 900; font-size: var(--fs-hero); text-transform: uppercase; line-height: 0.95; }
     .t-display { font-family: var(--display); font-weight: 900; font-size: var(--fs-display); text-transform: uppercase; line-height: 1; }
     .t-h1 { font-family: var(--display); font-weight: 900; font-size: var(--fs-h1); text-transform: uppercase; }
@@ -100,7 +108,7 @@
     .t-micro { font-family: var(--mono); font-size: var(--fs-micro); text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); }
     .wordmark { font-family: var(--display); font-weight: 900; font-size: var(--fs-display); background: var(--gold-text); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
 
-    /* ============ 4. buttons ============ */
+    /* ============ buttons ============ */
     .btn {
       display: inline-flex; align-items: center; gap: 8px;
       font-family: var(--mono); font-size: var(--fs-btn); font-weight: 700;
@@ -125,7 +133,7 @@
     .toggle-btn:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-faint); }
     .toggle-btn.active { background: var(--accent); border-color: var(--accent); color: #050505; font-weight: 700; }
 
-    /* ============ 5. tabs ============ */
+    /* ============ tabs ============ */
     .tabbar { display: flex; gap: 4px; border-bottom: 1px solid var(--border); }
     .tabbtn {
       font-family: var(--mono); font-size: var(--fs-btn); text-transform: uppercase; letter-spacing: 0.06em;
@@ -136,7 +144,7 @@
     .tabbtn.active { color: var(--accent); border-bottom-color: var(--accent); }
     .tabpane { padding: 18px 2px 2px; color: var(--text-sec); font-size: var(--fs-sec); }
 
-    /* ============ 6. forms ============ */
+    /* ============ forms ============ */
     .field { display: flex; flex-direction: column; gap: 6px; min-width: 220px; }
     .field label { font-family: var(--mono); font-size: var(--fs-micro); text-transform: uppercase; letter-spacing: 0.1em; color: var(--text-muted); }
     .input, .select, .textarea {
@@ -144,7 +152,7 @@
       color: var(--text); font-family: var(--mono); font-size: var(--fs-sm);
       padding: 9px 11px; width: 100%; transition: 0.15s;
     }
-    .input:focus, .select:focus, .textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-faint); }
+    .input:focus, .select:focus, .textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-glow); }
     .textarea { resize: vertical; min-height: 84px; line-height: 1.5; }
     .select option { background: #111; }
     .check { display: inline-flex; align-items: center; gap: 8px; font-family: var(--mono); font-size: var(--fs-btn); text-transform: uppercase; color: var(--text-sec); cursor: pointer; }
@@ -157,41 +165,83 @@
     .switch input:checked + .track { background: var(--accent-faint); border-color: var(--accent); }
     .switch input:checked + .track::before { transform: translateX(20px); background: var(--accent); }
 
-    /* ============ 7. alerts ============ */
+    /* ============ alerts ============ */
     .alert { border: 1px solid; border-radius: 8px; padding: 12px 14px; font-family: var(--mono); font-size: var(--fs-sm); line-height: 1.5; margin-bottom: 10px; }
     .alert:last-child { margin-bottom: 0; }
-    .alert.ok   { color: #86efac; background: rgba(34,197,94,0.08);  border-color: rgba(34,197,94,0.5); }
-    .alert.warn { color: #fcd34d; background: rgba(234,179,8,0.08);  border-color: rgba(234,179,8,0.45); }
-    .alert.err  { color: #fca5a5; background: rgba(239,68,68,0.08);  border-color: rgba(239,68,68,0.5); }
-    .alert.info { color: #bae6fd; background: color-mix(in srgb, var(--info) 8%, transparent); border-color: color-mix(in srgb, var(--info) 50%, transparent); }
-    .alert code { background: #1a1a1a; padding: 1px 5px; border-radius: 3px; color: #fde68a; }
-    .alert b { color: #fde68a; }
+    /* the text is the status colour itself, so alerts stay as far apart for
+       colour-blind readers as the tokens do (DESIGN.md, "Status colours") */
+    .alert.ok   { color: var(--ok);   background: color-mix(in srgb, var(--ok) 8%, transparent);   border-color: color-mix(in srgb, var(--ok) 40%, transparent); }
+    .alert.warn { color: var(--warn); background: color-mix(in srgb, var(--warn) 8%, transparent); border-color: color-mix(in srgb, var(--warn) 45%, transparent); }
+    .alert.err  { color: var(--err);  background: color-mix(in srgb, var(--err) 8%, transparent);  border-color: color-mix(in srgb, var(--err) 50%, transparent); }
+    .alert.info { color: var(--info); background: color-mix(in srgb, var(--info) 8%, transparent); border-color: color-mix(in srgb, var(--info) 65%, transparent); }
+    .alert code { background: #1a1a1a; padding: 1px 5px; border-radius: 4px; color: var(--text); }
+    .alert b { color: inherit; }
 
-    /* ============ 8. badges & chips ============ */
+    /* ============ badges & chips ============ */
     .chip-tag { font-family: var(--mono); font-size: var(--fs-micro); font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent); border: 1px solid var(--border); border-radius: 4px; padding: 3px 6px; text-decoration: none; }
     /* split-brand: in the navbar the chip is an <a href="./"> (app reload) next
        to the wordmark's <a href="https://carino.systems/"> (hub) */
     a.chip-tag { transition: 0.2s; }
     a.chip-tag:hover { border-color: var(--accent); background: var(--accent-glow); }
-    .chip-tz { font-family: var(--mono); font-size: var(--fs-micro); font-weight: 700; color: #050505; background: var(--accent); padding: 2px 5px; border-radius: 3px; }
+    .chip-tz { font-family: var(--mono); font-size: var(--fs-micro); font-weight: 700; color: #050505; background: var(--accent); padding: 2px 5px; border-radius: 4px; }
     .pill { font-family: var(--mono); font-size: var(--fs-micro); text-transform: uppercase; letter-spacing: 0.05em; border-radius: 999px; padding: 3px 10px; border: 1px solid; }
-    .pill.ok  { color: var(--ok);  border-color: rgba(34,197,94,0.4);  background: rgba(34,197,94,0.08); }
-    .pill.warn{ color: var(--warn);border-color: rgba(234,179,8,0.4);  background: rgba(234,179,8,0.08); }
-    .pill.err { color: var(--err); border-color: rgba(239,68,68,0.4);  background: rgba(239,68,68,0.08); }
+    .pill.ok  { color: var(--ok);  border-color: color-mix(in srgb, var(--ok) 30%, transparent); background: color-mix(in srgb, var(--ok) 8%, transparent); }
+    .pill.warn{ color: var(--warn);border-color: color-mix(in srgb, var(--warn) 40%, transparent); background: color-mix(in srgb, var(--warn) 8%, transparent); }
+    .pill.err { color: var(--err); border-color: color-mix(in srgb, var(--err) 40%, transparent);  background: color-mix(in srgb, var(--err) 8%, transparent); }
+    .pill.info{ color: var(--info);border-color: color-mix(in srgb, var(--info) 50%, transparent); background: color-mix(in srgb, var(--info) 8%, transparent); }
     .dot { display: inline-flex; align-items: center; gap: 7px; font-family: var(--mono); font-size: var(--fs-btn); color: var(--text-sec); }
     .dot::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 8px var(--accent); }
-    .dot.live::before { animation: pulse 1.6s infinite; }
+    /* live: a ring around the disc, so a still frame (or reduced motion) still tells it from an idle dot */
+    .dot.live::before { box-shadow: 0 0 0 3px var(--accent-dim); animation: pulse 1.6s infinite; }
     @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.35; } }
+    @media (prefers-reduced-motion: reduce) { .dot.live::before { animation: none; } }
+    /* status shapes: colour is never the only cue. ok = disc, warn = triangle,
+       err = cross, info = ring, drawn in CSS (no font, no image). A pill gets
+       its shape before the label; .pill.plain opts out, and so does a pill
+       that starts with its own icon. The triangle is 1px wider than the other
+       three shapes of its component (pill and .fresh 8x7, dot 9x8, alert 10x9),
+       so it carries the same weight as the disc. */
+    .pill.ok, .pill.warn, .pill.err, .pill.info { white-space: nowrap; }   /* the shape never parts from its label */
+    .pill.ok::before, .pill.warn::before, .pill.err::before, .pill.info::before {
+      content: ""; display: inline-block; flex: none; box-sizing: border-box;
+      width: 7px; height: 7px; margin-right: 5px; background: currentColor;
+    }
+    .pill.ok::before   { border-radius: 50%; }
+    .pill.warn::before { width: 8px; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+    .pill.err::before  { clip-path: polygon(20% 0, 50% 30%, 80% 0, 100% 20%, 70% 50%, 100% 80%, 80% 100%, 50% 70%, 20% 100%, 0 80%, 30% 50%, 0 20%); }
+    .pill.info::before { background: transparent; border: 2px solid; border-radius: 50%; }
+    /* a pill that starts with its own mark (an icon, a dot, a hidden glyph) keeps that one */
+    .pill.plain::before, .pill:empty::before, .pill:has(> :is(svg, img, .ico, .dot, .sdot, [aria-hidden="true"]):first-child)::before { content: none; }
+    /* alerts and toasts, opt-in with .shape (class="alert ok shape"): the same
+       four shapes. Opt-in because most alerts already start with a typed
+       glyph; one that takes .shape drops the glyph, or it shows two marks. */
+    .alert.shape::before, .toast.shape::before {
+      content: ""; display: inline-block; flex: none; box-sizing: border-box;
+      width: 9px; height: 9px; background: currentColor;
+    }
+    .alert.shape::before { margin-right: 8px; }
+    .alert.ok.shape::before,   .toast.ok.shape::before   { border-radius: 50%; }
+    .alert.warn.shape::before, .toast.warn.shape::before { width: 10px; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+    .alert.err.shape::before,  .toast.err.shape::before  { clip-path: polygon(20% 0, 50% 30%, 80% 0, 100% 20%, 70% 50%, 100% 80%, 80% 100%, 50% 70%, 20% 100%, 0 80%, 30% 50%, 0 20%); }
+    .alert.info.shape::before, .toast.info.shape::before { background: transparent; border: 2px solid; border-radius: 50%; }
+    /* status dots, opt-in: .dot alone stays the gold dot. No glow on any of
+       the four: shape and colour carry the state. */
+    .dot.ok::before   { background: var(--ok);   box-shadow: none; }
+    .dot.ok.live::before   { box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 35%, transparent); }
+    .dot.info.live::before { box-shadow: 0 0 0 3px color-mix(in srgb, var(--info) 35%, transparent); }
+    .dot.warn::before { background: var(--warn); box-shadow: none; border-radius: 0; width: 9px; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+    .dot.err::before  { background: var(--err);  box-shadow: none; border-radius: 0; clip-path: polygon(20% 0, 50% 30%, 80% 0, 100% 20%, 70% 50%, 100% 80%, 80% 100%, 50% 70%, 20% 100%, 0 80%, 30% 50%, 0 20%); }
+    .dot.info::before { background: transparent; box-sizing: border-box; border: 2px solid var(--info); box-shadow: none; }
     /* AI Bloat Certified: a two-part seal for the top of a project page. Gold half with the
        rosette, dark half with the verdict; one gold hairline around both. */
-    .cert-badge { display: inline-flex; align-items: stretch; vertical-align: middle; font-family: var(--mono); font-size: var(--fs-label); font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; line-height: 1; border: 1px solid var(--accent); border-radius: 5px; overflow: hidden; white-space: nowrap; box-shadow: 0 0 14px var(--accent-glow); }
+    .cert-badge { display: inline-flex; align-items: stretch; vertical-align: middle; font-family: var(--mono); font-size: var(--fs-label); font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; line-height: 1; border: 1px solid var(--accent); border-radius: 4px; overflow: hidden; white-space: nowrap; box-shadow: 0 0 14px var(--accent-glow); }
     .cert-badge .cert-l { display: inline-flex; align-items: center; gap: 6px; padding: 5px 8px 5px 5px; background: var(--accent); color: #050505; }
     .cert-badge .cert-r { display: inline-flex; align-items: center; padding: 5px 9px; background: var(--bg-card); color: var(--accent); }
     .cert-badge .cert-seal { width: 15px; height: 15px; flex: none; }
     .cert-badge .cert-rosette { fill: #050505; }
     .cert-badge .cert-check { fill: none; stroke: var(--accent); stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 
-    /* ============ 9. cards ============ */
+    /* ============ cards ============ */
     .card {
       display: flex; flex-direction: column; background: var(--bg-card);
       border: 1px solid var(--border); padding: 22px; border-radius: 12px; transition: 0.22s;
@@ -206,7 +256,7 @@
     .panel-desc { font-family: var(--mono); font-size: var(--fs-sm); color: var(--text-sec); margin-top: 6px; }
     .panel-num { font-family: var(--display); font-weight: 900; font-size: 3.2rem; line-height: 0.8; color: rgba(234,179,8,0.12); user-select: none; }
 
-    /* ============ 10. dropdown / diagnostics ============ */
+    /* ============ dropdown / diagnostics ============ */
     .diag-wrap { position: relative; display: inline-block; }
     .diag-toggle {
       display: inline-flex; align-items: center; gap: 8px; cursor: pointer;
@@ -231,18 +281,18 @@
     .diag-pair { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 20px; }
     .diag-pair > .diag-row { flex: 0 1 auto; min-width: max-content; gap: 8px; }
 
-    /* ============ 11. table ============ */
+    /* ============ table ============ */
     table.data { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: var(--fs-sm); }
     table.data th { text-align: left; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.06em; font-size: var(--fs-micro); font-weight: 700; padding: 8px 12px; border-bottom: 1px solid var(--border); }
     table.data td { padding: 9px 12px; border-bottom: 1px solid var(--border); color: var(--text-sec); }
     table.data tr:hover td { background: var(--accent-faint); color: var(--text); }
 
-    /* ============ 12. code ============ */
+    /* ============ code ============ */
     pre.code { background: var(--bg-elev); border: 1px solid var(--border); border-radius: 8px; padding: 16px; overflow-x: auto; font-family: var(--mono); font-size: var(--fs-sm); line-height: 1.6; color: #e0e0e0; margin: 0; }
     pre.code .k { color: var(--accent); }
     pre.code .c { color: var(--text-muted); }
 
-    /* ============ 13. loading ============ */
+    /* ============ loading ============ */
     .spinner { width: 26px; height: 26px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
     @keyframes spin { to { transform: rotate(360deg); } }
     .progress { width: 260px; height: 6px; background: var(--bg-elev); border: 1px solid var(--border); border-radius: 999px; overflow: hidden; }
@@ -252,7 +302,7 @@
     @keyframes ekg { to { stroke-dashoffset: -320; } }
 
 
-    /* ============ 15. toast ============ */
+    /* ============ toast ============ */
     .toast {
       position: fixed; top: 76px; right: 20px; z-index: 9999;
       display: inline-flex; align-items: center; gap: 10px;
@@ -262,12 +312,12 @@
       opacity: 0; transform: translateY(-10px); pointer-events: none; transition: 0.2s ease;
     }
     .toast.show { opacity: 1; transform: translateY(0); pointer-events: auto; }
-    .toast.ok   { color: #86efac; background: rgba(34,197,94,0.10); border-color: rgba(34,197,94,0.5); }
-    .toast.info { color: #bae6fd; background: color-mix(in srgb, var(--info) 10%, transparent); border-color: color-mix(in srgb, var(--info) 50%, transparent); }
-    .toast.warn { color: #fde68a; background: rgba(234,179,8,0.10); border-color: rgba(234,179,8,0.45); }
-    .toast.err  { color: #fca5a5; background: rgba(239,68,68,0.10); border-color: rgba(239,68,68,0.5); }
+    .toast.ok   { color: var(--ok);   background: color-mix(in srgb, var(--ok) 10%, transparent);   border-color: color-mix(in srgb, var(--ok) 40%, transparent); }
+    .toast.info { color: var(--info); background: color-mix(in srgb, var(--info) 10%, transparent); border-color: color-mix(in srgb, var(--info) 65%, transparent); }
+    .toast.warn { color: var(--warn); background: color-mix(in srgb, var(--warn) 10%, transparent); border-color: color-mix(in srgb, var(--warn) 45%, transparent); }
+    .toast.err  { color: var(--err);  background: color-mix(in srgb, var(--err) 10%, transparent);  border-color: color-mix(in srgb, var(--err) 50%, transparent); }
 
-    /* ============ 16. navbar action portal ============ */
+    /* ============ navbar action portal ============ */
     /* carino-navbar.js relocates the real DOM node marked [data-carino-actions]
        into the navbar's .cn-right (handlers and ids survive) and removes the
        [data-carino-strip] wrapper. Controls riding in the bar follow this 32px
@@ -305,7 +355,7 @@
       background: var(--bg-card); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 12px 32px rgba(0,0,0,0.55);
     }
     .cs-menu-item {
-      display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 10px; border: none; border-radius: 5px;
+      display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 10px; border: none; border-radius: 6px;
       background: transparent; color: var(--text-sec); font-family: var(--sans); font-size: var(--fs-sm);
       text-align: left; white-space: nowrap; cursor: pointer; transition: 0.15s; text-decoration: none;
     }
@@ -324,7 +374,7 @@
       display: flex !important; position: static; min-width: 0; padding: 0; border: 0; box-shadow: none; background: transparent;
     }
 
-    /* ============ 17. dropzone ============ */
+    /* ============ dropzone ============ */
     .dropzone {
       border: 2px dashed var(--border); border-radius: 10px; padding: 30px 18px;
       text-align: center; cursor: pointer; background: var(--bg-elev);
@@ -336,7 +386,7 @@
     .dz-icon { font-size: 1.6rem; margin-bottom: 8px; opacity: 0.8; }
     .dz-hint { font-family: var(--mono); font-size: var(--fs-label); color: var(--text-muted); margin-top: 6px; text-transform: uppercase; letter-spacing: 0.08em; }
 
-    /* ============ 18. modal & scrim ============ */
+    /* ============ modal & scrim ============ */
     /* Above the navbar (which sits at 2147483000 to stay over app content),
        so a tall dialog's head is never hidden under it. */
     .modal-scrim {
@@ -367,7 +417,7 @@
     .modal-body { padding: 18px; color: var(--text-sec); font-size: var(--fs-sec); overflow-y: auto; }
     .modal-foot { display: flex; justify-content: flex-end; gap: 10px; padding: 14px 18px; border-top: 1px solid var(--border); }
 
-    /* ============ 18b. report preview ============ */
+    /* ============ report preview ============ */
     /* Every PDF or printed report opens here before anything is saved or printed.
        One layout fleet-wide: everything the user reads or sets sits in the left
        column (.rpv-side: title and ✕, status, options, file name), Print and
@@ -453,7 +503,7 @@
     .rpv-frame { display: block; width: 100%; height: 100%; border: 0; background: #d6d8dc; }
     .rpv-frame[hidden] { display: none; }
     .rpv-stage.rpv-fit { overflow: hidden; }
-    @media (max-width: 700px) {
+    @media (max-width: 640px) {
       .rpv-scrim, .modal-scrim.rpv-scrim { padding: 0; }
       .rpv { display: flex; flex-direction: column; gap: 8px; border: 0; border-radius: 0; box-shadow: none; }
       .rpv-side { display: contents; }
@@ -479,17 +529,17 @@
       border: 1px solid var(--border); background: transparent; color: var(--text-sec); transition: 0.18s;
     }
     .copy-btn:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-faint); }
-    .copy-btn.done { border-color: var(--ok); color: var(--ok); background: rgba(34,197,94,0.08); }
+    .copy-btn.done { border-color: var(--ok); color: var(--ok); background: color-mix(in srgb, var(--ok) 8%, transparent); }
     .copy-btn svg { width: 13px; height: 13px; }
 
-    /* ============ 19. command block ============ */
+    /* ============ command block ============ */
     .terminal-wrapper { position: relative; }
     .terminal { background: #000; border: 1px solid var(--border); border-radius: 12px; padding: 1.4rem 1.6rem; overflow-x: auto; }
     .terminal code { display: block; font-family: var(--mono); font-size: var(--fs-sm); line-height: 1.7; color: var(--ok); white-space: pre; }
     .terminal .prompt { color: var(--accent); user-select: none; }
     .term-copy { position: absolute; top: 10px; right: 10px; background: rgba(5,5,5,0.85); }
 
-    /* ============ 21. key caps ============ */
+    /* ============ key caps ============ */
     .kbd {
       display: inline-block; font-family: var(--mono); font-size: var(--fs-label); font-weight: 700;
       color: var(--text-sec); background: var(--bg-elev);
@@ -516,49 +566,59 @@
 
     /* signed change chip */
     .delta { display: inline-flex; align-items: center; gap: 3px; font-family: var(--mono); font-size: var(--fs-btn); font-weight: 600; padding: 2px 6px; border-radius: 4px; white-space: nowrap; font-variant-numeric: tabular-nums; }
-    .delta.up { color: var(--ok); background: rgba(34,197,94,0.1); }
-    .delta.down { color: var(--err); background: rgba(239,68,68,0.1); }
-    .delta.flat { color: var(--text-muted); background: var(--border); }
+    .delta.up { color: var(--ok); background: color-mix(in srgb, var(--ok) 10%, transparent); }
+    .delta.down { color: var(--err); background: color-mix(in srgb, var(--err) 10%, transparent); }
+    .delta.flat { color: var(--text-sec); background: var(--border); }   /* --text-muted is under 4.5:1 on --border */
 
-    /* dependency-free SVG sparkline; direction class tints line/area/dot */
+    /* dependency-free SVG sparkline; the direction class tints line and area
+       and shapes the end mark: up = triangle up, down = triangle down, flat = disc.
+       The line is never filled (a fill would close it into a solid wedge); the
+       tinted area is .spark-area. The end mark stretches with a sparkline drawn
+       with preserveAspectRatio="none", so it is true to shape only at the
+       viewBox's own proportions: the .delta beside it states the direction. */
     .spark { width: 100%; height: 40px; display: block; }
     .spark-line { stroke-width: 1.5; vector-effect: non-scaling-stroke; }
     .spark-area { fill: currentColor; opacity: 0.08; }
-    .spark.up   .spark-line, .spark.up   .spark-dot { stroke: var(--ok);     fill: var(--ok); }
-    .spark.down .spark-line, .spark.down .spark-dot { stroke: var(--err);    fill: var(--err); }
-    .spark.flat .spark-line, .spark.flat .spark-dot { stroke: var(--accent); fill: var(--accent); }
+    .spark.up   .spark-line { stroke: var(--ok);     fill: none; }  .spark.up   .spark-dot { fill: var(--ok); }
+    .spark.down .spark-line { stroke: var(--err);    fill: none; }  .spark.down .spark-dot { fill: var(--err); }
+    .spark.flat .spark-line { stroke: var(--accent); fill: none; }  .spark.flat .spark-dot { fill: var(--accent); }
     .spark.up .spark-area { color: var(--ok); } .spark.down .spark-area { color: var(--err); } .spark.flat .spark-area { color: var(--accent); }
     .spark-dot { stroke: none; }
+    /* the mark sits at the right edge of the viewBox, so it may poke out */
+    .spark { overflow: visible; }
+    .spark.up .spark-dot, .spark.down .spark-dot { r: 4.2px; }
+    .spark.up   .spark-dot { clip-path: polygon(50% 0, 93.3% 75%, 6.7% 75%) fill-box; }
+    .spark.down .spark-dot { clip-path: polygon(6.7% 25%, 93.3% 25%, 50% 100%) fill-box; }
 
     /* low→high range bar with a current-value marker */
     .rangebar { display: flex; align-items: center; gap: 8px; font-family: var(--mono); font-size: var(--fs-micro); color: var(--text-muted); font-variant-numeric: tabular-nums; }
-    .rangebar .rb-track { flex: 1; position: relative; height: 4px; background: var(--border); border-radius: 2px; }
-    .rangebar .rb-mark { position: absolute; top: -2px; width: 2px; height: 8px; background: var(--accent); border-radius: 1px; box-shadow: 0 0 6px var(--accent-glow); }
+    .rangebar .rb-track { flex: 1; position: relative; height: 4px; background: var(--border); border-radius: 999px; }
+    .rangebar .rb-mark { position: absolute; top: -2px; width: 2px; height: 8px; background: var(--accent); border-radius: 999px; box-shadow: 0 0 6px var(--accent-glow); }
 
     /* threshold rule row: switch + condition + remove */
-    .rule-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 5px; }
+    .rule-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; }
     .rule-row .rule-cond { font-family: var(--mono); font-size: var(--fs-btn); color: var(--text-sec); flex: 1; }
-    /* scoped to .rule-row so it doesn't collide with the Forms toggle (§05 .switch/.track) */
-    .rule-row .switch { width: 34px; height: 18px; border-radius: 9px; background: var(--border); border: none; position: relative; cursor: pointer; flex-shrink: 0; transition: 0.15s; }
+    /* scoped to .rule-row so it doesn't collide with the Forms toggle (.switch / .track) */
+    .rule-row .switch { width: 34px; height: 18px; border-radius: 999px; background: var(--border); border: none; position: relative; cursor: pointer; flex-shrink: 0; transition: 0.15s; }
     .rule-row .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--text-muted); transition: 0.15s; }
     .rule-row .switch.on { background: var(--accent); } .rule-row .switch.on::after { left: 18px; background: #050505; }
-    .icon-mini { width: 24px; height: 24px; border: 1px solid var(--border); border-radius: 5px; background: transparent; color: var(--text-muted); cursor: pointer; font-size: var(--fs-btn); display: inline-flex; align-items: center; justify-content: center; transition: 0.15s; }
+    .icon-mini { width: 24px; height: 24px; border: 1px solid var(--border); border-radius: 6px; background: transparent; color: var(--text-muted); cursor: pointer; font-size: var(--fs-btn); display: inline-flex; align-items: center; justify-content: center; transition: 0.15s; }
     .icon-mini:hover { border-color: var(--accent); color: var(--accent); }
 
     /* data-freshness chip (extends .dot.live semantics into a labelled pill) */
     .live-chip { font-family: var(--mono); font-size: var(--fs-micro); font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-muted); border: 1px solid var(--border); border-radius: 4px; padding: 3px 6px; white-space: nowrap; }
-    .live-chip.live { color: var(--ok); border-color: rgba(34,197,94,0.4); }
+    .live-chip.live { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 30%, transparent); }
 
     /* screenshot-safe privacy blur: toggle body.privacy-on to hide sensitive figures */
     body.privacy-on .amount { filter: blur(6px); }
     body.privacy-on .amount:hover { filter: none; }
 
 
-    /* ============ 24. finance / currency ============ */
+    /* ============ finance / currency ============ */
     /* Composite cards from Currency (currency.carino.systems); they reuse the
        Data-Viz .spark micro-chart and .delta chip. Gold/green = the target
        currency strengthening vs base, red = weakening. */
-    .fx-card { background: var(--bg-elev); border: 1px solid var(--border); border-radius: 7px; padding: 11px 12px; min-width: 200px; }
+    .fx-card { background: var(--bg-elev); border: 1px solid var(--border); border-radius: 8px; padding: 11px 12px; min-width: 200px; }
     .fx-card .fx-top { display: flex; align-items: center; gap: 7px; }
     .fx-card .fx-flag { font-size: var(--fs-lg); }
     .fx-card .fx-pair { font-family: var(--mono); font-size: var(--fs-btn); color: var(--text); font-weight: 600; }
@@ -582,6 +642,9 @@
     .news-item .news-title { font-size: var(--fs-sm); line-height: 1.35; margin: 0 0 6px; }
     .news-item .news-src { font-family: var(--mono); font-size: var(--fs-micro); color: var(--text-muted); display: flex; gap: 8px; justify-content: space-between; }
     .news-item .news-tone { font-weight: 600; }
+    /* a toned item without its signed .news-tone still says which way */
+    .news-item.pos:not(:has(.news-tone)) .news-src::after { content: "\25B2"; color: var(--ok); }
+    .news-item.neg:not(:has(.news-tone)) .news-src::after { content: "\25BC"; color: var(--err); }
 
     /* ============ utilities ============ */
     .gold { color: var(--accent); }
@@ -589,7 +652,7 @@
     @media (pointer: fine) { .touch-only { display: none !important; } }
     .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
     button.chip-tag { background: transparent; cursor: pointer; transition: 0.2s; }
-    button.chip-tag:hover, button.chip-tag:focus-visible { border-color: var(--accent); background: var(--accent-glow); outline: none; }
+    button.chip-tag:hover, button.chip-tag:focus-visible { border-color: var(--accent); background: var(--accent-glow); }
     .progress.fluid { width: 100%; }
 
     /* ============ command block: room for the copy button ============
@@ -621,7 +684,7 @@
       gap: min(34px, calc(9px + var(--tall) * .05));
       margin: 0 auto min(56px, calc(clamp(3px, .7vh, 12px) + var(--tall) * .11));
     }
-    .lh-mark .mark { display: block; width: auto; height: min(136px, calc(clamp(19px, 3.5vh, 44px) + var(--tall) * .21)); }
+    .lh-mark .mark { display: block; width: auto; height: min(136px, calc(clamp(48px, 5.4vh, 56px) + var(--tall) * .21)); }
     /* optional decorative motif under the mark (dicom's EKG): aria-hidden,
        5:1, gone on phones, still under reduced motion */
     .lh-motif { display: block; width: auto; aspect-ratio: 5 / 1; overflow: visible; height: min(72px, calc(clamp(16px, 3vh, 38px) + var(--tall) * .10)); }
@@ -657,7 +720,7 @@
        A tool's empty state: it sits IN the work pane (never as a band above
        it) and leaves as soon as there is work. Mark, a two-line claim with
        the second line gold, a lede of two lines at most, one input target,
-       example chips, then the privacy line. .rail-head is the compact form
+       then example chips. .rail-head is the compact form
        for tools that always open with content (Desk, Password, Aldis): the
        name and lede only, never the mark, which the navbar already shows. */
     .short-hero { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 14px; max-width: 640px; margin: 0 auto; padding: 40px 16px; }
@@ -672,23 +735,6 @@
     /* example chips: the empty state's second door — "Try: …" */
     .examples { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; }
     .examples .ex-label { font-family: var(--mono); font-size: var(--fs-label); text-transform: uppercase; letter-spacing: 0.1em; color: var(--text-muted); margin-right: 2px; }
-
-    /* ============ privacy line ============
-       Required on Tool, Suite, Learning and Product pages. Canonical wording
-       (an i18n key, shared fleet-wide): "Runs in your browser. Nothing you add
-       here is uploaded." Any outside request is named in the same line as a
-       .pl-also clause — the line must be literally true. */
-    /* Block, not flex: a sentence and its .pl-also clause flow as one paragraph. */
-    .privacy-line { display: block; margin: 0; padding-left: 20px; text-indent: -20px; font-family: var(--mono); font-size: var(--fs-label); line-height: 1.55; color: var(--text-muted); text-align: left; }
-    /* Inline with a hanging indent, so the lock stays on the first line
-       whatever padding a page gives the line. */
-    .privacy-line::before {
-      content: ""; display: inline-block; width: 12px; height: 12px; margin-right: 8px; vertical-align: -1px; background: var(--ok);
-      -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='11' width='16' height='10' rx='2'/%3E%3Cpath d='M8 11V7a4 4 0 0 1 8 0v4'/%3E%3C/svg%3E") center / contain no-repeat;
-              mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='11' width='16' height='10' rx='2'/%3E%3Cpath d='M8 11V7a4 4 0 0 1 8 0v4'/%3E%3C/svg%3E") center / contain no-repeat;
-    }
-    .privacy-line .pl-also { color: var(--text-sec); }
-    .short-hero .privacy-line { display: inline-block; text-align: left; }
 
     /* ============ workspace shell ============
        Tool chrome: a 340px settings rail on the LEFT, scrolling on its own,
@@ -756,6 +802,8 @@
     .slice-menu.collapsed .s-blurb, body.state-module .slice-menu .s-blurb { display: none; }
     .slice-menu .slice.active { background: #0a0a0a; box-shadow: inset 0 2px 0 var(--accent); }
     .slice-menu .slice.active .s-text { color: var(--accent); }
+    /* the menu clips its slices, so keyboard focus is a ring drawn inside the slice */
+    .slice-menu .slice:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
     @media (max-width: 640px) {
       .slice-menu:not(.collapsed) { flex-direction: column; }
       body.state-module .slice-menu { flex-direction: row; }
@@ -800,10 +848,10 @@
     }
     .fchip-lbl { color: var(--text-muted); letter-spacing: 0.08em; text-transform: uppercase; font-size: var(--fs-micro); }
     .fchip {
-      border: 1px solid var(--border); border-radius: 20px; padding: 4px 10px; background: transparent; color: var(--text-sec);
+      border: 1px solid var(--border); border-radius: 999px; padding: 4px 10px; background: transparent; color: var(--text-sec);
       font-family: var(--mono); font-size: var(--fs-label); white-space: nowrap; cursor: pointer; transition: 0.15s;
     }
-    .fchip:hover, .fchip:focus-visible { border-color: var(--accent); color: var(--accent); outline: none; }
+    .fchip:hover { border-color: var(--accent); color: var(--accent); }
     .fchip.active, .fchip[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: var(--accent-faint); }
     .fchip.clear { border-style: dashed; }
     /* a rule, not a "·": on a wrapping bar a glyph ends up orphaned at a line end */
@@ -835,15 +883,16 @@
        .live-chip is the source badge; each state looks different, and none
        is silent. .fresh is the "Updated 15:49:13" stamp beside it, .is-stale
        dims a panel still showing its last good copy. */
-    .live-chip.delayed, .live-chip.stale { color: var(--warn); border-color: rgba(234,179,8,0.45); }
-    .live-chip.err { color: var(--err); border-color: rgba(239,68,68,0.5); }
+    .live-chip.delayed, .live-chip.stale { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, transparent); }
+    .live-chip.err { color: var(--err); border-color: color-mix(in srgb, var(--err) 50%, transparent); }
     .live-chip.paused { color: var(--text-muted); border-style: dashed; }
-    .live-chip.sample { color: var(--info); border-color: color-mix(in srgb, var(--info) 50%, transparent); }
+    .live-chip.sample { color: var(--info); border-color: color-mix(in srgb, var(--info) 65%, transparent); }
     .fresh { display: inline-flex; align-items: center; gap: 7px; font-family: var(--mono); font-size: var(--fs-label); color: var(--text-sec); white-space: nowrap; font-variant-numeric: tabular-nums; }
     .fresh::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
-    .fresh.stale::before { background: var(--warn); }
-    .fresh.err::before { background: var(--err); }
-    .fresh.paused::before { background: var(--text-muted); }
+    /* same shapes as the pills: fresh = disc, stale = triangle, failed = cross, paused = grey ring */
+    .fresh.stale::before { background: var(--warn); width: 8px; border-radius: 0; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+    .fresh.err::before { background: var(--err); border-radius: 0; clip-path: polygon(20% 0, 50% 30%, 80% 0, 100% 20%, 70% 50%, 100% 80%, 80% 100%, 50% 70%, 20% 100%, 0 80%, 30% 50%, 0 20%); }
+    .fresh.paused::before { background: transparent; box-sizing: border-box; border: 2px solid var(--text-muted); }
     .is-stale .num, .is-stale .st-value, .is-stale .spark { opacity: 0.5; }
     .stale-note { font-family: var(--mono); font-size: var(--fs-label); color: var(--warn); }
     /* the one-line source footer of a Live page */
@@ -862,7 +911,7 @@
     .sp-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
     .sp-count { margin-left: auto; font-family: var(--mono); font-size: var(--fs-sm); color: var(--text-sec); font-variant-numeric: tabular-nums; }
     .sp-stage { border: 1px solid var(--border); border-radius: 8px; background: #000; padding: 14px; font-family: var(--mono); font-size: var(--fs-sm); color: var(--text); overflow-x: auto; }
-    .sp-stage .hot { color: var(--accent); }
+    .sp-stage .hot { color: var(--accent); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
     /* overall progress for a course: "12 / 40 steps · 30%" */
     .progress-pill { display: inline-flex; align-items: center; gap: 10px; font-family: var(--mono); font-size: var(--fs-label); color: var(--text-sec); border: 1px solid var(--border); border-radius: 999px; padding: 5px 12px; font-variant-numeric: tabular-nums; }
     .progress-pill .progress { width: 90px; height: 5px; }
@@ -886,3 +935,57 @@
       border: 1px solid var(--border); border-radius: 10px; max-width: calc(100% - 16px);
     }
     @media (max-width: 640px) { .play-dock { left: 8px; right: 8px; transform: none; } }
+
+    /* ============ accessibility: system settings ============ */
+    /* the toggle's input is invisible, so its track takes the focus ring */
+    .switch input:focus-visible + .track { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+    /* "More contrast": edges reach 3:1 or better and quiet text gets louder.
+       Gold & Black only; carino-theme.css does the same for Colourful. */
+    @media (prefers-contrast: more) {
+      :root { --border: #6e6e6e; --text-sec: #d4d4d4; --text-muted: #bdbdbd; --accent-dim: rgba(234,179,8,0.60); }
+    }
+
+    /* Forced colours (Windows high contrast): the system drops fills and
+       shadows, so a state shown only by its fill borrows the system's
+       highlight, and gradient text goes back to plain text. */
+    @media (forced-colors: active) {
+      .btn-primary, .toggle-btn.active, .rule-row .switch.on, .switch input:checked + .track {
+        forced-color-adjust: none; background: Highlight; border-color: Highlight; color: HighlightText;
+      }
+      .tabbtn.active { border-bottom-color: Highlight; }
+      .slice-menu .slice.active { outline: 2px solid Highlight; outline-offset: -2px; }
+      .switch .track { border-color: ButtonText; }
+      .switch .track::before { forced-color-adjust: none; background: ButtonText; }
+      .switch input:checked + .track::before, .rule-row .switch.on::after { forced-color-adjust: none; background: HighlightText; }
+      .progress { border-color: CanvasText; }
+      .progress > span { forced-color-adjust: none; background: Highlight; box-shadow: none; }
+      .dot::before { forced-color-adjust: none; background: CanvasText; box-shadow: none; }
+      .pill.ok::before, .pill.warn::before, .pill.err::before,
+      .dot.ok::before, .dot.warn::before, .dot.err::before,
+      .fresh::before, .fresh.stale::before, .fresh.err::before { forced-color-adjust: none; background: CanvasText; box-shadow: none; }
+      .pill.info::before, .dot.info::before, .fresh.paused::before { forced-color-adjust: none; background: transparent; border-color: CanvasText; box-shadow: none; }
+      .alert.ok.shape::before, .alert.warn.shape::before, .alert.err.shape::before,
+      .toast.ok.shape::before, .toast.warn.shape::before, .toast.err.shape::before { forced-color-adjust: none; background: CanvasText; }
+      .alert.info.shape::before, .toast.info.shape::before { forced-color-adjust: none; background: transparent; border-color: CanvasText; }
+      .dot.live::before { outline: 1px solid CanvasText; outline-offset: 2px; }
+      .spinner { forced-color-adjust: none; border-color: GrayText; border-top-color: Highlight; }
+      .wordmark { background: none; -webkit-text-fill-color: CanvasText; }
+    }
+
+    /* ============ phones: 44px touch targets ============
+       640px and below, everything a finger presses is at least 44px tall.
+       Buttons and fields grow to it. Small chips and switches keep their
+       size and get the rest as an invisible area around them (::before). */
+    @media (max-width: 640px) {
+      .btn, .cs-btn { height: auto; min-height: 44px; }
+      .toggle-btn, .tabbtn, .diag-toggle, .copy-btn, .check, .cs-menu-item, .input, .select { min-height: 44px; }
+      .modal-x { min-width: 44px; min-height: 44px; }
+      .fchip, .chip-tag, .icon-mini { position: relative; }
+      .fchip::before, a.chip-tag::before, button.chip-tag::before { content: ""; position: absolute; inset: -10px -2px; }
+      .icon-mini::before { content: ""; position: absolute; inset: -10px; }
+      .switch::before { content: ""; position: absolute; inset: -13px -5px; }
+      /* the floating Copy of a command block is 44px too: its band grows with it */
+      .term-copy { top: 8px; right: 8px; }
+      .terminal-wrapper:has(.term-copy) .terminal { padding-top: 3.8rem; }
+    }

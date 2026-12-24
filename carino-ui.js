@@ -296,6 +296,16 @@
     (to || entry.box).focus({ preventScroll: true });
   });
 
+  // A dropzone that is not a <button> or <label> (a <div role="button"
+  // tabindex="0">) opens with Enter or Space, like the click it stands for.
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    var dz = e.target && e.target.closest && e.target.closest('.dropzone[tabindex]');
+    if (!dz || e.target !== dz) return;
+    e.preventDefault();
+    dz.click();
+  });
+
   function boot() {
     Array.prototype.forEach.call(document.querySelectorAll('.ws'), initDrawer);
     Array.prototype.forEach.call(document.querySelectorAll('.cs-menu'), initMenu);
