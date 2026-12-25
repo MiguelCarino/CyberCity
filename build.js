@@ -400,6 +400,14 @@ ${BASELINE}<!-- Theme before first paint, so neither theme flashes the other:
 </style>
 </head>
 <body class="play-body">
+<!-- Key words: the navbar shows them, translated, under its Language tab. -->
+<ul data-carino-words hidden>
+  <li>How to play</li>
+  <li>Help</li>
+  <li>Resume</li>
+  <li>Fullscreen</li>
+</ul>
+
 <div data-carino-actions>
   <button type="button" class="cs-btn" id="ccPause" aria-pressed="false">Pause</button>
   <button type="button" class="cs-btn" id="ccHelpBtn" data-priority="1" aria-haspopup="dialog" aria-controls="ccHelp">? <span data-i18n>Help</span></button>
@@ -444,10 +452,13 @@ ${BASELINE}<!-- Theme before first paint, so neither theme flashes the other:
 </div>
 ${chunks.map(c => '<script src="' + c.rel + '?v=' + crypto.createHash('sha1').update(c.text).digest('hex').slice(0, 10) + '"></script>\n').join('')}<script>
 // @license magnet:?xt=urn:btih:0b31508aeb0634b347b8270c7bee4d411b5d4109&dn=agpl-3.0.txt AGPL-3.0
-${bundle}
-// @license-end
+${bundle}// @license-end
 </script>
-<script src="carino-navbar.js" data-app="CyberCity" data-repo="CyberCity" data-immersive defer></script>
+<!-- The navbar's About window shows this in its Licence tab. -->
+<div data-carino-licence hidden>
+  <p class="cn-third"><span data-i18n>JavaScript: every script this page runs is free software, listed with its licence and source for GNU LibreJS.</span> <a href="jslicense.html" rel="jslicense">jslicense.html</a></p>
+</div>
+<script src="carino-navbar.js" data-app="CyberCity" data-repo="CyberCity" data-license="AGPL-3.0" data-immersive defer></script>
 <script src="carino-theme.js" data-mark="logo.svg" data-mark-color="logo-color.svg" defer></script>
 <script src="carino-lang.js" defer></script>
 <script src="i18n.js" defer></script>
