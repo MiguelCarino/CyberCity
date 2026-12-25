@@ -458,7 +458,7 @@ ${bundle}// @license-end
 <div data-carino-licence hidden>
   <p class="cn-third"><span data-i18n>JavaScript: every script this page runs is free software, listed with its licence and source for GNU LibreJS.</span> <a href="jslicense.html" rel="jslicense">jslicense.html</a></p>
 </div>
-<script src="carino-navbar.js" data-app="CyberCity" data-repo="CyberCity" data-license="AGPL-3.0" data-immersive data-brochure="brochure-cybercity.pdf" defer></script>
+<script src="carino-navbar.js" data-app="CyberCity" data-repo="CyberCity" data-license="AGPL-3.0" data-immersive data-brochure="brochure-cybercity.pdf" data-video="video-cybercity.mp4" defer></script>
 <script src="carino-theme.js" data-mark="logo.svg" data-mark-color="logo-color.svg" defer></script>
 <script src="carino-lang.js" defer></script>
 <script src="i18n.js" defer></script>
