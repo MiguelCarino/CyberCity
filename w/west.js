@@ -1042,7 +1042,7 @@ W["elements/west_desert.js"] = function (CC) {
 
      if (project(wxp, 0.02, wzp))
       emit(f, Math.floor(PJ.x), Math.floor(PJ.y), g2 < 0.5 ? G_UNDER : G_TILDE,
-        hot ? P.white : leafC(oh / 0.32, dF), (18 + 66 * day + 76 * dF) * (0.6 + 0.6 * g2), PJ.d);
+        hot ? P.white : leafC(gh / 0.34, dF), (18 + 66 * day + 76 * dF) * (0.6 + 0.6 * g2), PJ.d);
 
      if (g2 > 0.62 && (u2 < -0.35 || u2 > 0.35) && project(wxp, 0.10 + g2 * 0.34, wzp))
       emit(f, Math.floor(PJ.x), Math.floor(PJ.y), g2 > 0.86 ? G_QUOTE : G_TICK,

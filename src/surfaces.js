@@ -1204,7 +1204,7 @@
         h = hash2((u / 0.42) | 0, 0, sd ^ 0x9F83);
         if (h < 0.72) {
           a = h < 0.20 ? lite2 : lite;
-          return fset(FILL[(h * 1.7 * FILL_N) | 0], a, L_LIT[a] * (0.88 + h * 0.20));
+          return fset(FILL[(h / 0.72 * FILL_N) | 0], a, L_LIT[a] * (0.88 + h * 0.20));
         }
         return fset(0, P.shadow, 0);
       }

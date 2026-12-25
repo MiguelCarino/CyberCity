@@ -442,12 +442,12 @@
     /* Where this street crosses the channel: march the channel's own distance function along the
      * street from the camera and take the zero. Cheaper and more robust than inverting the meander,
      * and it lands on the right crossing when several are in range. */
-    var cx0 = c + 0.5, best = -1, bd = 1e9, a;
+    var cx0 = c + 0.5, best = 0, bd = 1e9, a;
     for (a = here - 120; a < here + 120; a += 2) {
       var dd = CITY.rivD(wxOf(axis, a, cx0), wzOf(axis, a, cx0));
       if (dd < bd) { bd = dd; best = a; }
     }
-    if (best < 0 || bd > 3.0) return;
+    if (bd > 3.0) return;                      // `best` is a coordinate; half the map is negative
 
     var half = hw + 0.5;                       // the deck spans the carriageway, kerb to kerb
     var lit = litFace(0, 1);

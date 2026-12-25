@@ -268,7 +268,7 @@
    * walk starts in did, which is exactly what the pedestrians' own `fresh` flag does two hundred
    * lines down and for exactly this reason. A stall standing at 12 m on frame 0 is an initial
    * condition, not a pop — there is no previous frame for it to appear against. */
-  var stalls = null, STALL_N = 3, PUFF_N = 5;
+  var stalls = null, stallCity = null, STALL_N = 3, PUFF_N = 5;
 
   CC.ELEMENTS.push({
     name: 'foodstalls',
@@ -282,6 +282,7 @@
       /* Deferred to the first update, because init() has no camera and therefore no corridor —
        * the same shape pedestrians and litter already use. */
       this.boot = 0;
+      stallCity = city;
       stalls = new Array(STALL_N);
       for (var i = 0; i < STALL_N; i++)
         stalls[i] = { x: 0, z: 0, side: 1, n: i * 37 + 1, live: 0, hue: P.amber,
@@ -1387,6 +1388,9 @@
     world: ['cyber', 'west', 'japan'],
     init: function (city, rng, dims) {
       this.city = city;
+      /* The stalls init before this at layer 18, and only in the city. Left over from another one
+       * they are still live, and the crowd would shelter at counters that are not on this street. */
+      if (stallCity !== city) stalls = null;
       /* Which world's costume weights the crowd draws from — see archPick. Set here, at the one
        * moment the map is handed over, rather than read per walker. */
       PED_ARCH_W = (city && PED_ARCH[city.world]) ? 1 : 0;

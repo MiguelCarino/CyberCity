@@ -133,8 +133,8 @@
     </div>
   </div>
 </div>
-<script src="w/west.js?v=bc7e528382"></script>
-<script src="w/jp.js?v=fa656c3016"></script>
+<script src="w/west.js?v=61679652c4"></script>
+<script src="w/jp.js?v=ed6345a266"></script>
 <script src="w/moon.js?v=b38866aba9"></script>
 <script>
 // @license magnet:?xt=urn:btih:0b31508aeb0634b347b8270c7bee4d411b5d4109&dn=agpl-3.0.txt AGPL-3.0
@@ -2370,7 +2370,7 @@ var CC = (function () {
     h = hash2((u / 0.42) | 0, 0, sd ^ 0x9F83);
     if (h < 0.72) {
      a = h < 0.20 ? lite2 : lite;
-     return fset(FILL[(h * 1.7 * FILL_N) | 0], a, L_LIT[a] * (0.88 + h * 0.20));
+     return fset(FILL[(h / 0.72 * FILL_N) | 0], a, L_LIT[a] * (0.88 + h * 0.20));
     }
     return fset(0, P.shadow, 0);
    }
@@ -8813,7 +8813,7 @@ W("elements/moon_ground.js");
   for (var r = r0; r <= r1; r++) put(f, x, r, ch, col, lum, dist);
  }
 
- var stalls = null, STALL_N = 3, PUFF_N = 5;
+ var stalls = null, stallCity = null, STALL_N = 3, PUFF_N = 5;
 
  CC.ELEMENTS.push({
   name: 'foodstalls',
@@ -8825,6 +8825,7 @@ W("elements/moon_ground.js");
    this.seed = (rng() * 2147483647) | 0;
 
    this.boot = 0;
+   stallCity = city;
    stalls = new Array(STALL_N);
    for (var i = 0; i < STALL_N; i++)
     stalls[i] = { x: 0, z: 0, side: 1, n: i * 37 + 1, live: 0, hue: P.amber,
@@ -9291,6 +9292,8 @@ W("elements/moon_ground.js");
   world: ['cyber', 'west', 'japan'],
   init: function (city, rng, dims) {
    this.city = city;
+
+   if (stallCity !== city) stalls = null;
 
    PED_ARCH_W = (city && PED_ARCH[city.world]) ? 1 : 0;
    PED_PRE = (city && PED_PRE_W[city.world]) ? 1 : 0;
