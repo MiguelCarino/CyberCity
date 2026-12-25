@@ -22,6 +22,9 @@
      data-brochure   the product's brochure, a PDF served by the same site
                    (brochure-time.pdf); the About tab links it under the
                    mark. Without it, nothing changes.
+     data-video      the product's short video, an MP4 served by the same site
+                   (video-time.mp4); the About tab links it after the
+                   brochure. Without it, nothing changes.
      data-source   "none" for a closed-source product (Carino Support): the
                    About window leaves out the source on GitHub, the GitHub
                    issues line and the licence summary; the Licence tab
@@ -159,6 +162,7 @@
   var LINKEDIN_URL = 'https://www.linkedin.com/in/miguelcarino94/';
   var ON_LEGAL = /\/legal(\.html)?$/.test(location.pathname);
   var BROCHURE = attr('data-brochure');
+  var VIDEO = attr('data-video');
   var CHANGELOG = attr('data-changelog');
   var VERSION = attr('data-version') || ((document.querySelector('meta[name="carino:version"]') || {}).content || '');
   // No version staged: the date the page was last modified, as 0.0.YYYYMMDD.
@@ -313,6 +317,7 @@
     + '@media(prefers-reduced-motion:reduce){#carinoNav .cn-fl{animation-name:cn-glow;}}'
     + '#carinoNav .cn-words{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0;}'
     + '#carinoNav .cn-brochure{display:flex;width:fit-content;align-items:center;gap:8px;margin:18px auto 0;box-sizing:border-box;min-height:44px;padding:9px 16px;border:1px solid var(--cn-border);border-radius:999px;font-size:.92rem;font-weight:600;text-decoration:none;}'
+    + '#carinoNav .cn-brochure + .cn-brochure{margin-top:10px;}'
     + '#carinoNav .cn-brochure svg{width:17px;height:17px;flex:none;}'
     + '#carinoNav .cn-brochure:hover,#carinoNav .cn-brochure:focus-visible{border-color:var(--cn-accent);outline:none;}'
     + '#carinoNav .cn-changelog{display:block;margin-top:6px;text-align:center;font-family:var(--cn-mono);font-size:.78rem;}'
@@ -363,6 +368,7 @@
   var SHIELD = '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>';
   // an i in a circle: the About button
   var INFO = '<circle cx="12" cy="12" r="10"></circle><path d="M12 16v-4"></path><path d="M12 8h.01"></path>';
+  var PLAY = '<circle cx="12" cy="12" r="9"></circle><path d="M10 8.5v7l5.5-3.5z"></path>';
   var DOC = '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"></path><path d="M14 3v5h5"></path><path d="M9 13h6"></path><path d="M9 17h6"></path>';
   var CLOSE = '<path d="M18 6 6 18"></path><path d="m6 6 12 12"></path>';
   function svg(body) {
@@ -412,6 +418,7 @@
       'Key words': 'Palabras clave',
       'Changelog': 'Historial de cambios',
       'Brochure (PDF)': 'Folleto (PDF)',
+      'Video': 'Video',
       'This is a summary. The full licence is what applies.': 'Esto es un resumen. Lo que rige es la licencia completa.',
       'No licence is stated for this code yet, so the usual copyright rules apply: you may read the source, but ask before reusing it.': 'Este código aún no declara una licencia, así que rigen las reglas habituales de derechos de autor: puedes leer el código fuente, pero pregunta antes de reutilizarlo.',
       'Free software: you may use, study, change and share it. If you share it, or let people use a changed version over a network, you must offer them its source code under the same licence.': 'Software libre: puedes usarlo, estudiarlo, modificarlo y compartirlo. Si lo compartes, o dejas que otros usen una versión modificada a través de una red, debes ofrecerles su código fuente bajo la misma licencia.',
@@ -454,6 +461,7 @@
       'Key words': 'Palavras-chave',
       'Changelog': 'Histórico de mudanças',
       'Brochure (PDF)': 'Folheto (PDF)',
+      'Video': 'Vídeo',
       'This is a summary. The full licence is what applies.': 'Isto é um resumo. O que vale é a licença completa.',
       'No licence is stated for this code yet, so the usual copyright rules apply: you may read the source, but ask before reusing it.': 'Este código ainda não declara uma licença, então valem as regras usuais de direitos autorais: você pode ler o código-fonte, mas pergunte antes de reutilizá-lo.',
       'Free software: you may use, study, change and share it. If you share it, or let people use a changed version over a network, you must offer them its source code under the same licence.': 'Software livre: você pode usá-lo, estudá-lo, modificá-lo e compartilhá-lo. Se você o compartilhar, ou deixar outras pessoas usarem uma versão modificada por uma rede, deve oferecer a elas o código-fonte sob a mesma licença.',
@@ -496,6 +504,7 @@
       'Key words': '主な用語',
       'Changelog': '変更履歴',
       'Brochure (PDF)': 'パンフレット（PDF）',
+      'Video': '動画',
       'This is a summary. The full licence is what applies.': 'これは要約です。適用されるのはライセンスの全文です。',
       'No licence is stated for this code yet, so the usual copyright rules apply: you may read the source, but ask before reusing it.': 'このコードにはまだライセンスが明記されていないため、通常の著作権のルールが適用されます。ソースコードを読むことはできますが、再利用する前にご相談ください。',
       'Free software: you may use, study, change and share it. If you share it, or let people use a changed version over a network, you must offer them its source code under the same licence.': 'フリーソフトウェアです。使用、研究、変更、共有ができます。共有する場合、または変更版をネットワーク経由で他の人に使わせる場合は、同じライセンスでソースコードを提供する必要があります。',
@@ -538,6 +547,7 @@
       'Key words': 'Ключевые слова',
       'Changelog': 'История изменений',
       'Brochure (PDF)': 'Брошюра (PDF)',
+      'Video': 'Видео',
       'This is a summary. The full licence is what applies.': 'Это краткое изложение. Действует полный текст лицензии.',
       'No licence is stated for this code yet, so the usual copyright rules apply: you may read the source, but ask before reusing it.': 'Для этого кода лицензия пока не указана, поэтому действуют обычные нормы авторского права: исходный код можно читать, но перед повторным использованием спросите разрешения.',
       'Free software: you may use, study, change and share it. If you share it, or let people use a changed version over a network, you must offer them its source code under the same licence.': 'Свободная программа: её можно использовать, изучать, изменять и распространять. Если вы распространяете её или даёте другим пользоваться изменённой версией по сети, вы должны предоставить им исходный код на тех же условиях.',
@@ -857,16 +867,17 @@
       pop.querySelector('.cn-third-part').appendChild(credits);
       pop.querySelector('.cn-third-part').hidden = false;
     }
-    // the brochure, between the mark and the disclaimer
-    if (BROCHURE) {
-      var br = document.createElement('a');
-      br.className = 'cn-brochure';
-      br.href = BROCHURE;
-      br.target = '_blank';
-      br.rel = 'noopener';
-      br.innerHTML = svg(DOC) + '<span data-cn-t="Brochure (PDF)"></span>';
-      pop.querySelector('.cn-p-about').appendChild(br);
-    }
+    // the brochure and the video, between the mark and the disclaimer
+    [[BROCHURE, DOC, 'Brochure (PDF)'], [VIDEO, PLAY, 'Video']].forEach(function (d) {
+      if (!d[0]) return;
+      var a = document.createElement('a');
+      a.className = 'cn-brochure';
+      a.href = d[0];
+      a.target = '_blank';
+      a.rel = 'noopener';
+      a.innerHTML = svg(d[1]) + '<span data-cn-t="' + d[2] + '"></span>';
+      pop.querySelector('.cn-p-about').appendChild(a);
+    });
     var own = document.querySelector('[data-carino-about]');
     if (own) {
       own.hidden = false;
