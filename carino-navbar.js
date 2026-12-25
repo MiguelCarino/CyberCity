@@ -19,6 +19,14 @@
                    Without one the version is 0.0.YYYYMMDD, the date the
                    page was last modified (its Last-Modified header).
      data-changelog  a link to the changelog, shown under the version
+     data-brochure   the product's brochure, a PDF served by the same site
+                   (brochure-time.pdf); the About tab links it under the
+                   mark. Without it, nothing changes.
+     data-source   "none" for a closed-source product (Carino Support): the
+                   About window leaves out the source on GitHub, the GitHub
+                   issues line and the licence summary; the Licence tab
+                   keeps only the third-party part (the fonts, the page's
+                   data-carino-licence). Without it, nothing changes.
      data-immersive  see "Immersive mode" below
 
    The bar, left to right:
@@ -132,6 +140,7 @@
   // The GitHub links point at THIS project's repository, not the profile.
   var REPO = attr('data-repo') || TAG;
   var GH_URL = 'https://github.com/MiguelCarino' + (REPO ? '/' + REPO : '');
+  var NO_SOURCE = attr('data-source') === 'none';
   var MARK = attr('data-mark');
   // The repo's licence as its SPDX id (data-license="AGPL-3.0"); the About
   // window links it to the licence's own home, not to a copy.
@@ -149,6 +158,7 @@
   var LEGAL_URL = 'https://carino.systems/legal.html';
   var LINKEDIN_URL = 'https://www.linkedin.com/in/miguelcarino94/';
   var ON_LEGAL = /\/legal(\.html)?$/.test(location.pathname);
+  var BROCHURE = attr('data-brochure');
   var CHANGELOG = attr('data-changelog');
   var VERSION = attr('data-version') || ((document.querySelector('meta[name="carino:version"]') || {}).content || '');
   // No version staged: the date the page was last modified, as 0.0.YYYYMMDD.
@@ -302,6 +312,9 @@
     + '@keyframes cn-glow{0%{opacity:0;top:50%;}22%,72%{opacity:1;top:50%;}100%{opacity:0;top:50%;}}'
     + '@media(prefers-reduced-motion:reduce){#carinoNav .cn-fl{animation-name:cn-glow;}}'
     + '#carinoNav .cn-words{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0;}'
+    + '#carinoNav .cn-brochure{display:flex;width:fit-content;align-items:center;gap:8px;margin:18px auto 0;box-sizing:border-box;min-height:44px;padding:9px 16px;border:1px solid var(--cn-border);border-radius:999px;font-size:.92rem;font-weight:600;text-decoration:none;}'
+    + '#carinoNav .cn-brochure svg{width:17px;height:17px;flex:none;}'
+    + '#carinoNav .cn-brochure:hover,#carinoNav .cn-brochure:focus-visible{border-color:var(--cn-accent);outline:none;}'
     + '#carinoNav .cn-changelog{display:block;margin-top:6px;text-align:center;font-family:var(--cn-mono);font-size:.78rem;}'
     + '#carinoNav .cn-lic-page{color:var(--cn-muted);font-size:.9rem;line-height:1.55;}'
     + '#carinoNav .cn-third-h{margin:26px 0 8px !important;font-size:1rem !important;}'
@@ -398,6 +411,7 @@
       'Fonts: {list}, under the SIL Open Font License 1.1.': 'Fuentes: {list}, bajo la SIL Open Font License 1.1.',
       'Key words': 'Palabras clave',
       'Changelog': 'Historial de cambios',
+      'Brochure (PDF)': 'Folleto (PDF)',
       'This is a summary. The full licence is what applies.': 'Esto es un resumen. Lo que rige es la licencia completa.',
       'No licence is stated for this code yet, so the usual copyright rules apply: you may read the source, but ask before reusing it.': 'Este código aún no declara una licencia, así que rigen las reglas habituales de derechos de autor: puedes leer el código fuente, pero pregunta antes de reutilizarlo.',
       'Free software: you may use, study, change and share it. If you share it, or let people use a changed version over a network, you must offer them its source code under the same licence.': 'Software libre: puedes usarlo, estudiarlo, modificarlo y compartirlo. Si lo compartes, o dejas que otros usen una versión modificada a través de una red, debes ofrecerles su código fuente bajo la misma licencia.',
@@ -439,6 +453,7 @@
       'Fonts: {list}, under the SIL Open Font License 1.1.': 'Fontes: {list}, sob a SIL Open Font License 1.1.',
       'Key words': 'Palavras-chave',
       'Changelog': 'Histórico de mudanças',
+      'Brochure (PDF)': 'Folheto (PDF)',
       'This is a summary. The full licence is what applies.': 'Isto é um resumo. O que vale é a licença completa.',
       'No licence is stated for this code yet, so the usual copyright rules apply: you may read the source, but ask before reusing it.': 'Este código ainda não declara uma licença, então valem as regras usuais de direitos autorais: você pode ler o código-fonte, mas pergunte antes de reutilizá-lo.',
       'Free software: you may use, study, change and share it. If you share it, or let people use a changed version over a network, you must offer them its source code under the same licence.': 'Software livre: você pode usá-lo, estudá-lo, modificá-lo e compartilhá-lo. Se você o compartilhar, ou deixar outras pessoas usarem uma versão modificada por uma rede, deve oferecer a elas o código-fonte sob a mesma licença.',
@@ -480,6 +495,7 @@
       'Fonts: {list}, under the SIL Open Font License 1.1.': 'フォント：{list}（SIL Open Font License 1.1）。',
       'Key words': '主な用語',
       'Changelog': '変更履歴',
+      'Brochure (PDF)': 'パンフレット（PDF）',
       'This is a summary. The full licence is what applies.': 'これは要約です。適用されるのはライセンスの全文です。',
       'No licence is stated for this code yet, so the usual copyright rules apply: you may read the source, but ask before reusing it.': 'このコードにはまだライセンスが明記されていないため、通常の著作権のルールが適用されます。ソースコードを読むことはできますが、再利用する前にご相談ください。',
       'Free software: you may use, study, change and share it. If you share it, or let people use a changed version over a network, you must offer them its source code under the same licence.': 'フリーソフトウェアです。使用、研究、変更、共有ができます。共有する場合、または変更版をネットワーク経由で他の人に使わせる場合は、同じライセンスでソースコードを提供する必要があります。',
@@ -521,6 +537,7 @@
       'Fonts: {list}, under the SIL Open Font License 1.1.': 'Шрифты: {list}, по лицензии SIL Open Font License 1.1.',
       'Key words': 'Ключевые слова',
       'Changelog': 'История изменений',
+      'Brochure (PDF)': 'Брошюра (PDF)',
       'This is a summary. The full licence is what applies.': 'Это краткое изложение. Действует полный текст лицензии.',
       'No licence is stated for this code yet, so the usual copyright rules apply: you may read the source, but ask before reusing it.': 'Для этого кода лицензия пока не указана, поэтому действуют обычные нормы авторского права: исходный код можно читать, но перед повторным использованием спросите разрешения.',
       'Free software: you may use, study, change and share it. If you share it, or let people use a changed version over a network, you must offer them its source code under the same licence.': 'Свободная программа: её можно использовать, изучать, изменять и распространять. Если вы распространяете её или даёте другим пользоваться изменённой версией по сети, вы должны предоставить им исходный код на тех же условиях.',
@@ -794,14 +811,14 @@
       about: '<h2 id="cnHelpTitle"></h2><p id="cnHelpLine"></p><div class="cn-bigmark" aria-hidden="true"></div>',
       howto: '<h3 data-cn-t="How to use"></h3>',
       contact: '<h3 data-cn-t="Contact"></h3><div class="cn-ways">' + way(LINKEDIN_URL, LI, 'LinkedIn', 'Write to me on LinkedIn.') + '</div>'
-        + '<p class="cn-issues"><span data-cn-t="Found a problem or have an idea?"></span> '
-        + '<a href="' + ISSUES + '" target="_blank" rel="noopener">' + svg('<path d="' + GH + '"></path>') + '<span data-cn-t="Open an issue on GitHub"></span></a></p>',
+        + (NO_SOURCE ? '' : '<p class="cn-issues"><span data-cn-t="Found a problem or have an idea?"></span> '
+        + '<a href="' + ISSUES + '" target="_blank" rel="noopener">' + svg('<path d="' + GH + '"></path>') + '<span data-cn-t="Open an issue on GitHub"></span></a></p>'),
       licence: '<h3 data-cn-t="Licence"></h3>'
-        + (LICENCE_SUMMARY ? '<p class="cn-lic-sum" data-cn-t="' + LICENCE_SUMMARY + '"></p>'
+        + (LICENCE_SUMMARY && !NO_SOURCE ? '<p class="cn-lic-sum" data-cn-t="' + LICENCE_SUMMARY + '"></p>'
           + '<p class="cn-lic-note" data-cn-t="This is a summary. The full licence is what applies."></p>' : '')
-        + '<div class="cn-ways">'
+        + (NO_SOURCE ? '' : '<div class="cn-ways">'
         + (LICENCE ? way(LICENCE_HOME, DOC, LICENCE, '', 'cnLicence') : '')
-        + way(GH_URL, '<path d="' + GH + '"></path>', 'Source code', 'The source code and its history on GitHub.') + '</div>'
+        + way(GH_URL, '<path d="' + GH + '"></path>', 'Source code', 'The source code and its history on GitHub.') + '</div>')
         + '<div class="cn-third-part"' + (LIBS.length ? '' : ' hidden') + '><h3 class="cn-third-h" data-cn-t="Third-party"></h3>'
         + (LIBS.length ? '<p class="cn-third"><b data-cn-t="Bundled libraries"></b></p><ul class="cn-libs">'
           + LIBS.map(function (l) { return '<li>' + esc(l[0]) + (l[1] ? '<small>' + esc(l[1]) + '</small>' : '') + '</li>'; }).join('') + '</ul>'
@@ -839,6 +856,16 @@
       credits.classList.add('cn-lic-page');
       pop.querySelector('.cn-third-part').appendChild(credits);
       pop.querySelector('.cn-third-part').hidden = false;
+    }
+    // the brochure, between the mark and the disclaimer
+    if (BROCHURE) {
+      var br = document.createElement('a');
+      br.className = 'cn-brochure';
+      br.href = BROCHURE;
+      br.target = '_blank';
+      br.rel = 'noopener';
+      br.innerHTML = svg(DOC) + '<span data-cn-t="Brochure (PDF)"></span>';
+      pop.querySelector('.cn-p-about').appendChild(br);
     }
     var own = document.querySelector('[data-carino-about]');
     if (own) {
