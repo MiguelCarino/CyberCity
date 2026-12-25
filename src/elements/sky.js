@@ -119,7 +119,7 @@
      * slowly is worse than one not moving at all: it is the whole sky drifting, which is exactly
      * the kind of large-area motion the flag exists to remove, and a still overcast is still a
      * perfectly good overcast. */
-    var d = CC.reducedMotion ? 0 : t * (0.045 + 0.14 * W_WIND);
+    var d = CC.reducedMotion ? 0 : t * 0.045 + 0.14 * (CC.Wind ? CC.Wind.sum : t * W_WIND);
     return vnoise(dx * 9.0 + dz * 2.5 + d, 0x6C1) * 0.56 +
            vnoise(dz * 7.5 - dx * 3.0 + dy * 6.5 - d * 0.62, 0x6C2) * 0.44;
   }

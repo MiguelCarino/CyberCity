@@ -89,10 +89,11 @@
    * wind rolled somewhere else would be visibly out of phase with this one. The object is live and
    * is never reallocated — hold it, do not copy it:
    *
-   *     CC.Weather.wind === CC.Wind === { x, z, dirX, dirZ, base, speed, gust, mult }
+   *     CC.Weather.wind === CC.Wind === { x, z, dirX, dirZ, base, speed, gust, mult, run, sum }
    *
    *     x, z        metres per second along world X and Z, gust included. This is the vector to
-   *                 use; multiply it by a time and you get a displacement.
+   *                 use for a lean or a SHORT age; for how far something has drifted since the
+   *                 city began, read `run`.
    *     dirX, dirZ  unit direction the wind blows TOWARD, constant for the life of a city.
    *     base        mean speed in m/s for the current weather, gust excluded.
    *     speed       |(x,z)|, i.e. base*mult, which is what a travel rate wants.
@@ -104,6 +105,12 @@
    *                 which is the same quantity and the same range; keep it that way.
    *     mult        the raw gust multiplier on `base`, mean 1 by construction. Only wanted if you
    *                 are computing a speed rather than a magnitude.
+   *     run         metres the air has travelled along (dirX, dirZ) so far, i.e. `speed` summed over
+   *                 every tick. NEVER write speed*t instead: the speed gusts, so every change in it
+   *                 is multiplied by the whole age of the page, and after a quarter of an hour the
+   *                 dust was crossing the street at four hundred metres a second, half of it
+   *                 backwards.
+   *     sum         the same sum over P.wind, for readers that drift on the 0..1 parameter.
    *
    * It is refreshed once per t by syncWeather() below, from whichever element runs first; every
    * reader in the same frame therefore sees the same vector.
@@ -114,7 +121,8 @@
    * meant the new city kept the previous one's weather. Comparing the city identity keeps the
    * "one wind shared by every element" property — they are all handed the SAME object in one
    * round, so exactly one of them draws from the rng — while still re-rolling on a real rebuild. */
-  var WIND = { x: 0.0, z: 0.0, dirX: 0.0, dirZ: 1.0, base: 0.0, speed: 0.0, gust: 0.55, mult: 1.0 };
+  var WIND = { x: 0.0, z: 0.0, dirX: 0.0, dirZ: 1.0, base: 0.0, speed: 0.0, gust: 0.55, mult: 1.0,
+               run: 0.0, sum: 0.0 };
   var WBASE = 2.4, windWorld, wSeed = 0;
   function initWind(rng) {
     if (windWorld === WCITY) return;
@@ -124,6 +132,7 @@
     WIND.dirX = Math.cos(a); WIND.dirZ = Math.sin(a);
     wSeed = smallSeed(rng);
     wxT = -1e9;                                      // force a resync; the gust seed just moved
+    WIND.run = 0; WIND.sum = 0;
   }
 
   /* ---- derived weather ----------------------------------------------------------------------
@@ -138,6 +147,9 @@
   var wxT = -1e9;
   function syncWeather(t) {
     if (t === wxT) return;                           // idempotent per frame; any element may call
+    /* Integrated tick by tick under wetIntegrate()'s two guards: a scrub backwards adds nothing,
+     * and neither a gap nor the first sync of a city (wxT -1e9) may land in one step. */
+    var adv = wxT < 0 || t < wxT ? 0 : Math.min(t - wxT, 0.1);
     wxT = t;
     /* Resolved every sync rather than cached at init, because load order is not guaranteed and a
      * cached null would leave the city permanently under the fallback sky. */
@@ -170,6 +182,7 @@
     WIND.base = WBASE * (0.35 + 0.65 * clamp(dWind, 0, 1.85));
     WIND.speed = WIND.base * g;
     WIND.x = WIND.dirX * WIND.speed; WIND.z = WIND.dirZ * WIND.speed;
+    WIND.run += WIND.speed * adv; WIND.sum += pWind * adv;
 
     /* The cold front. Squared, so the cold end is a visit rather than half of all weather. */
     var cf = vnoise(t * 0.0037 + 11.3, wSeed + 17) * 0.66 + vnoise(t * 0.0119, wSeed + 23) * 0.34;
@@ -454,7 +467,7 @@
          * which is the right side to err on — the cull it replaces took brightness away. */
         var SH_K = 0.24, SH_MIN = 0.30;
         var shAmp = clamp(0.62 * dWind, 0, 1.0);
-        var shPh = -tt * WIND.speed * SH_K;
+        var shPh = CC.reducedMotion ? 0 : -WIND.run * SH_K;
         var splash = clamp((pRain - 0.60) / 0.40, 0, 1);
 
         for (var i = 0; i < use; i++) {
@@ -847,7 +860,6 @@
       var tt0 = t !== undefined ? t : fgT;
       syncWeather(tt0);
       bindView(frame, cam);
-      var tt = CC.reducedMotion ? 0 : tt0;
       var rows = frame.rows, cols = frame.cols;
       var thick = clamp(dFog, 0, 3.4);
       /* The layer deepens with the fog: a floor mist at 0.85 m, and by the `mist` preset it is up
@@ -884,7 +896,8 @@
        * evolves instead of sliding past as one rigid sheet. It moves at 0.18 of the wind, converted
        * into noise-space units by the same 0.058 the sample uses: fog in the lee of a canyon barely
        * moves, and at full wind speed the bank read as a scrolling texture. */
-      var drx = WIND.x * tt * 0.18 * 0.058, drz = WIND.z * tt * 0.18 * 0.058;
+      var run = CC.reducedMotion ? 0 : WIND.run * 0.18 * 0.058;
+      var drx = WIND.dirX * run, drz = WIND.dirZ * run;
       var r0 = Math.ceil(vHorizon);
 
       for (var r = r0; r < rows; r++) {
@@ -1063,14 +1076,14 @@
       var scud = clamp((pCloud - 0.78) / 0.22, 0, 1);
       if (scud < 0.02) return;
       bindView(frame, cam);
-      var tt = CC.reducedMotion ? 0 : tt0;
       var cols = frame.cols, rows = frame.rows;
       var dist = frame.dist;
       var rise = CL_BASE - vEyeY;
       /* Cloud runs ahead of the street-level wind — it is in the part of the air nothing is
        * sheltering — and the 1.8 is what makes it read as weather passing over rather than as a
        * texture pinned to the city. */
-      var drx = WIND.x * tt * 1.8 * 0.0075, drz = WIND.z * tt * 1.8 * 0.0075;
+      var run = CC.reducedMotion ? 0 : WIND.run * 1.8 * 0.0075;
+      var drx = WIND.dirX * run, drz = WIND.dirZ * run;
       var th = 0.52 - 0.16 * scud;
       var r1 = Math.floor(vHorizon);
       if (r1 > rows) r1 = rows;

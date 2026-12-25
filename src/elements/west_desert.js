@@ -766,7 +766,9 @@
     /* Frozen, not slowed. 7.0 is an arbitrary instant far enough into the drift that the field is
      * not sitting on its own initial lattice. */
     var tt = CC.reducedMotion ? 7.0 : V.t;
-    var travX = wdx * wspd * tt, travZ = wdz * wspd * tt;
+    /* Distance covered, not speed times age: see `run` in weather.js. */
+    var run = Wd && !CC.reducedMotion ? Wd.run : wspd * tt;
+    var travX = wdx * run, travZ = wdz * run;
     /* How fast the field crosses the SCREEN, taken once per frame rather than per particle — which
      * is the whole reason the streak is affordable. */
     var crossV = (wdx * V.rgx + wdz * V.rgz) * wspd;
@@ -910,7 +912,7 @@
     if (vl < 5) return;
     var top = Math.floor(V.horizon - V.rows * 0.10);
     if (top < 0) top = 0;
-    var drift = tt * wspd * 0.055, vy, vx2;
+    var drift = run * 0.055, vy, vx2;
     for (vy = top; vy < rows; vy++) {
       var band = (vy - top) / (rows - top);
       var dv = 0.10 + 0.34 * band * veil;

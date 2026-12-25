@@ -133,7 +133,7 @@
     </div>
   </div>
 </div>
-<script src="w/west.js?v=baf528f930"></script>
+<script src="w/west.js?v=bc7e528382"></script>
 <script src="w/jp.js?v=fa656c3016"></script>
 <script src="w/moon.js?v=b38866aba9"></script>
 <script>
@@ -7757,7 +7757,7 @@ W("elements/moon_ground.js");
 
  function cloudAt(dx, dy, dz, t) {
 
-  var d = CC.reducedMotion ? 0 : t * (0.045 + 0.14 * W_WIND);
+  var d = CC.reducedMotion ? 0 : t * 0.045 + 0.14 * (CC.Wind ? CC.Wind.sum : t * W_WIND);
   return vnoise(dx * 9.0 + dz * 2.5 + d, 0x6C1) * 0.56 +
      vnoise(dz * 7.5 - dx * 3.0 + dy * 6.5 - d * 0.62, 0x6C2) * 0.44;
  }
@@ -10970,7 +10970,8 @@ W("elements/moon_ground.js");
 
  var wChill = 0, wSleet = 0, wBreath = 0;
 
- var WIND = { x: 0.0, z: 0.0, dirX: 0.0, dirZ: 1.0, base: 0.0, speed: 0.0, gust: 0.55, mult: 1.0 };
+ var WIND = { x: 0.0, z: 0.0, dirX: 0.0, dirZ: 1.0, base: 0.0, speed: 0.0, gust: 0.55, mult: 1.0,
+       run: 0.0, sum: 0.0 };
  var WBASE = 2.4, windWorld, wSeed = 0;
  function initWind(rng) {
   if (windWorld === WCITY) return;
@@ -10980,11 +10981,14 @@ W("elements/moon_ground.js");
   WIND.dirX = Math.cos(a); WIND.dirZ = Math.sin(a);
   wSeed = smallSeed(rng);
   wxT = -1e9;
+  WIND.run = 0; WIND.sum = 0;
  }
 
  var wxT = -1e9;
  function syncWeather(t) {
   if (t === wxT) return;
+
+  var adv = wxT < 0 || t < wxT ? 0 : Math.min(t - wxT, 0.1);
   wxT = t;
 
   var W = (CC.Weather && CC.Weather.P) || WFALL;
@@ -11006,6 +11010,7 @@ W("elements/moon_ground.js");
   WIND.base = WBASE * (0.35 + 0.65 * clamp(dWind, 0, 1.85));
   WIND.speed = WIND.base * g;
   WIND.x = WIND.dirX * WIND.speed; WIND.z = WIND.dirZ * WIND.speed;
+  WIND.run += WIND.speed * adv; WIND.sum += pWind * adv;
 
   var cf = vnoise(t * 0.0037 + 11.3, wSeed + 17) * 0.66 + vnoise(t * 0.0119, wSeed + 23) * 0.34;
   cf *= cf;
@@ -11150,7 +11155,7 @@ W("elements/moon_ground.js");
 
     var SH_K = 0.24, SH_MIN = 0.30;
     var shAmp = clamp(0.62 * dWind, 0, 1.0);
-    var shPh = -tt * WIND.speed * SH_K;
+    var shPh = CC.reducedMotion ? 0 : -WIND.run * SH_K;
     var splash = clamp((pRain - 0.60) / 0.40, 0, 1);
 
     for (var i = 0; i < use; i++) {
@@ -11442,7 +11447,6 @@ W("elements/moon_ground.js");
    var tt0 = t !== undefined ? t : fgT;
    syncWeather(tt0);
    bindView(frame, cam);
-   var tt = CC.reducedMotion ? 0 : tt0;
    var rows = frame.rows, cols = frame.cols;
    var thick = clamp(dFog, 0, 3.4);
 
@@ -11460,7 +11464,8 @@ W("elements/moon_ground.js");
    var nearW = lerp(4.5, 1.6, clamp(thick - 1, 0, 1));
    var farW = lerp(70, 96, clamp(thick - 1, 0, 1));
 
-   var drx = WIND.x * tt * 0.18 * 0.058, drz = WIND.z * tt * 0.18 * 0.058;
+   var run = CC.reducedMotion ? 0 : WIND.run * 0.18 * 0.058;
+   var drx = WIND.dirX * run, drz = WIND.dirZ * run;
    var r0 = Math.ceil(vHorizon);
 
    for (var r = r0; r < rows; r++) {
@@ -11570,12 +11575,12 @@ W("elements/moon_ground.js");
    var scud = clamp((pCloud - 0.78) / 0.22, 0, 1);
    if (scud < 0.02) return;
    bindView(frame, cam);
-   var tt = CC.reducedMotion ? 0 : tt0;
    var cols = frame.cols, rows = frame.rows;
    var dist = frame.dist;
    var rise = CL_BASE - vEyeY;
 
-   var drx = WIND.x * tt * 1.8 * 0.0075, drz = WIND.z * tt * 1.8 * 0.0075;
+   var run = CC.reducedMotion ? 0 : WIND.run * 1.8 * 0.0075;
+   var drx = WIND.dirX * run, drz = WIND.dirZ * run;
    var th = 0.52 - 0.16 * scud;
    var r1 = Math.floor(vHorizon);
    if (r1 > rows) r1 = rows;
