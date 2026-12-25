@@ -60,6 +60,29 @@ test('1 to 4 change the world and keep the seed; the address follows', () => {
   assert.deepStrictEqual(p.errors, []);
 });
 
+test('each frame draws every element of the world once, far layers first', () => {
+  const p = open('#42'), { ELEMENTS, World, inWorld } = p.CC;
+  let drawn = [];
+  for (const e of ELEMENTS) { const draw = e.draw; e.draw = function (...a) { drawn.push(e); return draw.apply(this, a); }; }
+  for (const [n, id] of [['1', 'cyber'], ['2', 'west'], ['3', 'moon'], ['4', 'japan']]) {
+    p.key('Digit' + n, { key: n });
+    assert.strictEqual(World.id, id);
+    drawn = [];
+    p.tick(1);
+    const names = drawn.map(e => e.name);
+    assert.deepStrictEqual(names.slice().sort(), ELEMENTS.filter(e => inWorld(e, id)).map(e => e.name).sort(), id);
+    drawn.forEach((e, i) => assert.ok(!i || (e.layer | 0) >= (drawn[i - 1].layer | 0), `${id}: ${names[i]} after ${names[i - 1]}`));
+  }
+});
+
+test('the hour you chose comes with you to the next world', () => {
+  const p = open('#42');
+  p.CC.Daylight.set('noon', 0);
+  p.key('Digit2', { key: '2' });
+  p.tick(2);
+  assert.deepStrictEqual([p.CC.World.id, p.CC.Daylight.current], ['west', 'noon']);
+});
+
 test('N makes a new city in the same world', () => {
   const p = open('#west/42');
   p.key('KeyN');

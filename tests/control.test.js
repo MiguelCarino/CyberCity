@@ -273,6 +273,26 @@ test('reduced motion halves the pace', () => {
   } finally { CC.reducedMotion = false; }
 });
 
+test('reduced motion turns the view much more slowly, and still all the way', () => {
+  const flick = reduced => {
+    C.reset(); now = 0; run(1);
+    CC.reducedMotion = reduced;
+    key('Tab'); run(0.1);
+    const from = C.pose.yaw;
+    canvas.fire('pointerdown', { pointerId: 1, pointerType: 'mouse', clientX: 0, clientY: 0 });
+    win.fire('pointermove', { pointerId: 1, clientX: 900, clientY: 0 });
+    let last = from, peak = 0;
+    for (let i = 0; i < 240; i++) { run(1 / 60); peak = Math.max(peak, C.pose.yaw - last); last = C.pose.yaw; }
+    win.fire('pointerup', { pointerId: 1 });
+    return { peak, turned: last - from };
+  };
+  try {
+    const full = flick(false), calm = flick(true);
+    assert.ok(calm.peak < full.peak / 2, `${calm.peak} against ${full.peak} radians a tick`);
+    assert.ok(Math.abs(calm.turned - full.turned) < 1e-3, 'no part of the turn is lost');
+  } finally { CC.reducedMotion = false; }
+});
+
 test('the hint fades in, holds, fades out, and H brings it back', () => {
   assert.deepStrictEqual([0, 1, 5, 8, 9.5, 60].map(C.hintAlpha), [0, 1, 1, 1, 0, 0]);
   now = 60; key('KeyH');

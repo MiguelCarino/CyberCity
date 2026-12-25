@@ -58,6 +58,25 @@ test('nothing in the day jumps or leaves 0..1, and it runs through the hours in 
   assert.ok(seen.length >= 6);
 });
 
+test('building the same seed again, as a change of world does, keeps the hour the viewer chose', () => {
+  D.set('noon', 0);
+  D.init({ seed: 42 });
+  D.update(0, 0);
+  assert.strictEqual(D.current, 'noon');
+  D.freeze(0);
+  D.init({ seed: 42 });
+  D.update(0, 200);
+  assert.deepStrictEqual([D.current, D.frozen], ['noon', true]);
+});
+
+test('left alone, the seed picks the opening hour, between afternoon and early night', () => {
+  const opening = seed => { const d = load().Daylight; d.init({ seed }); return d.P.phase; };
+  const hours = [1, 2, 3, 4, 5, 6].map(opening);
+  assert.strictEqual(opening(1), hours[0]);
+  assert.strictEqual(new Set(hours).size, hours.length);
+  for (const h of hours) assert.ok(h >= 0.6 && h < 1, 'phase ' + h);
+});
+
 test('T steps forward through the stops and Shift+T back', () => {
   D.set('night', 5);
   const press = dir => { D.step(5, dir); D.update(0, 5); return D.current; };

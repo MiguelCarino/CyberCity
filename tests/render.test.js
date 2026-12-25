@@ -60,6 +60,29 @@ test('UNDER = 0 takes the underpainting away and leaves every glyph as it was', 
   } finally { CC.Compose.UNDER = 1; }
 });
 
+test('a wall is drawn as far away as the building stands, right to the edges of the view', () => {
+  const COLS = 80, half = Math.tan(1.25 / 2), CC = load();
+  for (const world of ['cyber', 'west', 'japan']) {
+    const { city } = scene(CC, { world });
+    for (const yaw of [0, 0.7, -2]) {
+      const f = CC.makeFrame(COLS, 30), cam = { x: city.startX, z: city.startZ, yaw, eyeY: 1.7, fov: 1.25, horizon: 15, t: 0 };
+      CC.clearFrame(f);
+      CC.Cast.render(f, cam, city);
+      let walls = 0;
+      for (let i = 0; i < f.n; i++) {
+        if (f.kind[i] !== 1) continue;
+        walls++;
+        // Go that far along the column's own bearing: it must end on a face of the map's 1 m grid, with a building behind it.
+        const b = yaw + Math.atan((2 * (i % COLS + 0.5) / COLS - 1) * half), at = d => [cam.x + Math.sin(b) * d, cam.z + Math.cos(b) * d];
+        const off = Math.min(...at(f.dist[i]).map(v => Math.abs(v - Math.round(v))));
+        assert.ok(off < 1e-3, `${world} yaw ${yaw} cell ${i}: ${off} m from any wall`);
+        assert.ok(city.height(...at(f.dist[i] + 1e-3)) > 0, `${world} yaw ${yaw} cell ${i}: no building there`);
+      }
+      assert.ok(walls > 50, `${world} yaw ${yaw}: ${walls} wall cells`);
+    }
+  }
+});
+
 test('a point in front of the camera lands on the right cell, one behind it nowhere', () => {
   const pj = CC.Proj.make(), f = CC.makeFrame(80, 30);
   pj.view(f, { x: 10, z: 20, yaw: 0, eyeY: 1.7, fov: 1.25, horizon: 15 }, 0);
@@ -82,7 +105,8 @@ test('tools/headless.cjs dumps the frame the page draws', () => {
   assert.deepStrictEqual(lines.slice(0, 2), ['CCFRAME 2', '60 24']);
   assert.strictEqual(JSON.parse(lines[3].replace(/^GLYPHS /, '')), CC.GLYPHS.join(''));
   const cells = lines.slice(4, 28).flatMap(l => l.split(' ').map(c => c.split(',').map(Number)));
-  const f = frames(CC, { world: 'west', seed: 7, cols: 60, rows: 24, time: 'noon' });
+  // A fresh engine, as the tool has: one that has drawn before remembers a little of it.
+  const f = frames(load(), { world: 'west', seed: 7, cols: 60, rows: 24, time: 'noon' });
   assert.deepStrictEqual(cells, Array.from(f.ch, (_, i) => [f.ch[i], f.col[i], f.lum[i], f.kind[i]]));
   assert.deepStrictEqual(lines[28].replace(/^UNDER /, '').split(/[ ,]/).map(Number), Array.from(f.under));
 });
