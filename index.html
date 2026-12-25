@@ -826,13 +826,14 @@ var CC = (function () {
   P: P, KEYS: KEYS, STOPS: STOPS, PERIOD: PERIOD,
   ALT_MAX: ALT_MAX, AZ_NOON: AZ_NOON, AZ_SWING: AZ_SWING,
 
-  init: function (city) {
+  init: function (city, ran) {
    S = city && city.seed !== undefined ? (city.seed | 0) : 0;
 
    var h = CC.hash1 ? CC.hash1(0, (S + 4177) | 0) : 0.5;
 
    off += (0.62 + h * 0.35) * PERIOD - base;
    base = (0.62 + h * 0.35) * PERIOD;
+   if (ran > 0 && !frozen) off += ran;
    return update(0, 0);
   },
   update: update,
@@ -12138,7 +12139,7 @@ W("elements/west_town.js");
   cam.x = city && city.startX !== undefined ? city.startX : 0.5;
   cam.z = city && city.startZ !== undefined ? city.startZ : 0.5;
 
-  if (CC.Daylight) CC.Daylight.init(city);
+  if (CC.Daylight) CC.Daylight.init(city, simT);
   if (CC.Weather) CC.Weather.init(city, CC.mulberry(seed ^ 0x5bf03635));
   if (CC.Control) CC.Control.reset();
   var rng = CC.mulberry(seed ^ 0x9e3779b9);
@@ -12318,7 +12319,17 @@ W("elements/west_town.js");
    if (ns !== null && ns !== seed) moved = 1;
    if (moved) build(ns === null ? seed : ns);
   });
-  window.addEventListener('pointerdown', function (e) { if (onStage(e)) goFullscreen(); }, { passive: true });
+
+  var tap = 0;
+  window.addEventListener('pointerdown', function (e) {
+   var on = onStage(e);
+   tap = on && (e.pointerType === 'touch' || e.pointerType === 'pen');
+   if (on && !tap) goFullscreen();
+  }, { passive: true });
+  window.addEventListener('click', function (e) {
+   if (tap && onStage(e)) goFullscreen();
+   tap = 0;
+  });
   window.addEventListener('keydown', function (e) {
    if (!e.metaKey && !e.ctrlKey && !e.altKey && onStage(e) && e.key !== 'Escape') goFullscreen();
   });

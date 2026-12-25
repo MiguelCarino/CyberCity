@@ -260,8 +260,12 @@
      * differs from the weather director. The weather belongs to the city, so a new city gets new
      * weather; the time of day belongs to the VIEWER, and somebody who has pressed T to stand in
      * the noon light and then presses 2 to see the frontier means to see the frontier at noon. The
-     * offset and the freeze therefore survive a rebuild, and only the seeded base moves. */
-    init: function (city) {
+     * offset and the freeze therefore survive a rebuild, and only the seeded base moves.
+     *
+     * `ran` is how long the city being replaced had been running. main.js restarts t at 0 with the
+     * new one, so the part of the day that had already gone by has to move into `off` or the clock
+     * jumps back by exactly that much. A stopped clock owes nothing: it is read at holdAt, not t. */
+    init: function (city, ran) {
       S = city && city.seed !== undefined ? (city.seed | 0) : 0;
       /* Spread over the clock by the seed, but never opening in the dead of night: the first thing
        * anyone sees should be a picture, and a black frame reads as a page that has not loaded.
@@ -272,6 +276,7 @@
        * own T and Y stamps ride on top of it undisturbed across a rebuild. */
       off += (0.62 + h * 0.35) * PERIOD - base;
       base = (0.62 + h * 0.35) * PERIOD;
+      if (ran > 0 && !frozen) off += ran;
       return update(0, 0);
     },
     update: update,
