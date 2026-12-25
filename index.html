@@ -3435,8 +3435,17 @@ W("surf_west.js");
 
  var A = { x: 0, z: 0, yaw: 0, eyeY: 1.7, fov: 1.25 };
 
- function seedFromAuto() {
-  px = A.x; pz = A.z; pyaw = A.yaw; vx = 0; vz = 0; placed = 1; seedWanted = 0;
+ function seedFromAuto(cam, city) {
+  vx = 0; vz = 0; placed = 1; seedWanted = 0;
+
+  if (blend > 0) {
+   if (solid(city, cam.x, cam.z)) return;
+   var b = smooth(blend);
+   px = cam.x; pz = cam.z; pyaw = cam.yaw; fovT = cam.fov;
+   pitch = apitch + (pitch - apitch) * b; blend = 1;
+   return;
+  }
+  px = A.x; pz = A.z; pyaw = A.yaw;
 
   pitch = apitch;
  }
@@ -3476,9 +3485,17 @@ W("surf_west.js");
   seedWanted = 1;
  }
 
+ var slide = 0;
+ function clearWay(city) {
+  if (!city || !city.height) return 1;
+  var dx = A.x - px, dz = A.z - pz, n = Math.ceil(Math.sqrt(dx * dx + dz * dz) * 2);
+  for (var i = 1; i < n; i++) if (city.height(px + dx * i / n, pz + dz * i / n) > 0) return 0;
+  return 1;
+ }
+
  function giveBack(city, t) {
   if (!mode) return;
-  mode = 0;
+  mode = 0; slide = 2;
   if (t === undefined) t = 0;
 
   if (city && city.nearestRouteS) {
@@ -3508,6 +3525,7 @@ W("surf_west.js");
   }
   var pads = navigator.getGamepads();
   if (!pads) return;
+  var worldDown = false;
   for (var i = 0; i < pads.length; i++) {
    var p = pads[i];
    if (!p || !p.connected || !p.axes || p.axes.length < 2) continue;
@@ -3530,15 +3548,15 @@ W("surf_west.js");
     }
 
     var y = b[3];
-    var down = y ? (typeof y === 'number' ? y > 0.5 : !!y.pressed) : false;
-    if (down && !padWorld && CC.World && hooksRef && hooksRef.world) {
-
-     hooksRef.world(CC.World.LIST[(CC.World.index + 1) % CC.World.count].id);
-     K.act = 1;
-    }
-    padWorld = down;
+    if (y && (typeof y === 'number' ? y > 0.5 : y.pressed)) worldDown = true;
    }
   }
+  if (worldDown && !padWorld && CC.World && hooksRef && hooksRef.world) {
+
+   hooksRef.world(CC.World.LIST[(CC.World.index + 1) % CC.World.count].id);
+   K.act = 1;
+  }
+  padWorld = worldDown;
 
   if (K.gx || K.gz || K.glx || K.gly || K.grun) K.any = 1;
  }
@@ -3563,7 +3581,7 @@ W("surf_west.js");
 
   if (!paused) autoLook(dt, city, t - autoOff);
 
-  if (!placed || seedWanted) seedFromAuto();
+  if (!placed || seedWanted) seedFromAuto(cam, city);
 
   qYaw += (K.mdx * MOUSE) + (K.yawR - K.yawL) * KEYLOOK * dt +
       K.glx * (K.glx < 0 ? -K.glx : K.glx) * PADLOOK * dt;
@@ -3604,7 +3622,11 @@ W("surf_west.js");
   vx += (tvx - vx) * a; vz += (tvz - vz) * a;
 
   if (mode) move(city, px + vx * dt, pz + vz * dt);
-  else { px = A.x; pz = A.z; }
+  else {
+
+   if (slide === 2) slide = clearWay(city);
+   if (!(slide && blend > 0)) { px = A.x; pz = A.z; }
+  }
 
   var spd = Math.sqrt(vx * vx + vz * vz);
   bob += spd * dt * 2.1;
@@ -3670,6 +3692,7 @@ W("surf_west.js");
   hooksRef = hooks || null;
   el = canvas || doc.documentElement;
 
+  var DRIVE = /^(Key[WASDC]|Numpad[58]|Arrow(Left|Right|Up|Down)|ControlLeft)$/;
   function set(e, down) {
    var c = e.code || '', h = e.key || '';
    var hit = 1;
@@ -3682,7 +3705,8 @@ W("surf_west.js");
     case 'ArrowRight': K.yawR = down; break;
     case 'ArrowUp': K.pitchU = down; break;
     case 'ArrowDown': K.pitchD = down; break;
-    case 'ShiftLeft': case 'ShiftRight': K.run = down; break;
+
+    case 'ShiftLeft': case 'ShiftRight': K.run = down; hit = 2; break;
     case 'KeyC': case 'ControlLeft': K.crouch = down; break;
     default: hit = 0;
    }
@@ -3754,7 +3778,8 @@ W("surf_west.js");
    var tg = e.target;
    if (tg && (tg.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName || ''))) return;
    if (e.code === 'Space' && tg && /^(BUTTON|A)$/.test(tg.tagName || '')) return;
-   if (e.repeat) { K.any = 1; return; }
+
+   if (e.repeat) { if (DRIVE.test(e.code || '')) K.any = 1; else K.act = 1; return; }
    if (set(e, 1) && e.code !== 'Tab') {   }
   });
   win.addEventListener('keyup', function (e) { set(e, 0); });
@@ -3826,6 +3851,7 @@ W("surf_west.js");
    K.any = 1;
   });
   win.addEventListener('wheel', function (e) {
+   if (!e.deltaY || (hooks && hooks.blocked && hooks.blocked())) return;
    fovT = clamp(fovT + (e.deltaY > 0 ? 0.045 : -0.045), 1.02, 1.52);
    K.any = 1;
   }, { passive: true });
@@ -3865,7 +3891,7 @@ W("surf_west.js");
    K.fwd = K.back = K.left = K.right = K.run = K.crouch = 0;
    K.yawL = K.yawR = K.pitchU = K.pitchD = 0; K.mdx = 0; K.mdy = 0; K.any = 0; K.act = 0;
    K.tx = K.tz = K.trun = 0; K.gx = K.gz = K.grun = 0; K.glx = K.gly = 0;
-   seedWanted = 0; padWorld = 0;
+   seedWanted = 0; padWorld = 0; slide = 0;
 
    paused = 0; Control.paused = 0;
    if (hooksRef && hooksRef.paused) hooksRef.paused(0);

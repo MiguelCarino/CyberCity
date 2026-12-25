@@ -114,8 +114,19 @@
    * one and the result is mixed into the real cam below. */
   var A = { x: 0, z: 0, yaw: 0, eyeY: 1.7, fov: 1.25 };
 
-  function seedFromAuto() {
-    px = A.x; pz = A.z; pyaw = A.yaw; vx = 0; vz = 0; placed = 1; seedWanted = 0;
+  function seedFromAuto(cam, city) {
+    vx = 0; vz = 0; placed = 1; seedWanted = 0;
+    /* Taken back in the middle of a hand-back, the eye is between the two poses, so it is the eye
+     * that seeds the viewer and the blend is over. If the eye is inside a block right then, the
+     * viewer's own last pose still stands on the street and the blend simply runs back to it. */
+    if (blend > 0) {
+      if (solid(city, cam.x, cam.z)) return;
+      var b = smooth(blend);
+      px = cam.x; pz = cam.z; pyaw = cam.yaw; fovT = cam.fov;
+      pitch = apitch + (pitch - apitch) * b; blend = 1;
+      return;
+    }
+    px = A.x; pz = A.z; pyaw = A.yaw;
     /* The pitch is seeded too, and for the same reason the yaw is: the autopilot now glances up
      * (see autoLook), so a take-over that started the viewer at pitch 0 would snap the horizon
      * back to level over the 0.18 s blend the moment somebody pressed W under a tall block. */
@@ -186,9 +197,20 @@
     seedWanted = 1;                           // start from exactly where the eye already is
   }
 
+  /* Set by giveBack, settled in update() once A is this tick's: 2 = just released, 1 = the way from
+   * the viewer to the walk is open and the position fades along it, 0 = a building is in the way and
+   * the position cuts, because a camera sliding through a wall is worse than one that jumps. */
+  var slide = 0;
+  function clearWay(city) {
+    if (!city || !city.height) return 1;
+    var dx = A.x - px, dz = A.z - pz, n = Math.ceil(Math.sqrt(dx * dx + dz * dz) * 2);
+    for (var i = 1; i < n; i++) if (city.height(px + dx * i / n, pz + dz * i / n) > 0) return 0;
+    return 1;
+  }
+
   function giveBack(city, t) {
     if (!mode) return;
-    mode = 0;
+    mode = 0; slide = 2;
     if (t === undefined) t = 0;
     /* Re-anchor the autopilot clock to the arc length nearest the viewer, so the pose it starts
      * producing is a couple of metres away rather than wherever the frozen clock left off. */
@@ -232,6 +254,7 @@
     }
     var pads = navigator.getGamepads();
     if (!pads) return;
+    var worldDown = false;
     for (var i = 0; i < pads.length; i++) {
       var p = pads[i];
       if (!p || !p.connected || !p.axes || p.axes.length < 2) continue;
@@ -264,19 +287,21 @@
          * URL is the answer there — cybercity.carino.systems/#west/42 — and the README says so.)
          *
          * EDGE-TRIGGERED, held in `padWorld`. A button read level-triggered at 60 Hz would rebuild
-         * the world sixty times a second for as long as a thumb rested on it. */
+         * the world sixty times a second for as long as a thumb rested on it. The edge is taken
+         * once, below the loop, over every pad together: taken per pad, an idle second controller
+         * cleared the flag each poll and a held button was a fresh press every tick. */
         var y = b[3];
-        var down = y ? (typeof y === 'number' ? y > 0.5 : !!y.pressed) : false;
-        if (down && !padWorld && CC.World && hooksRef && hooksRef.world) {
-          /* One cycling rule rather than this open-coded forward-only copy of it, which was
-           * correct for exactly two worlds and would have needed two presses to come home from
-           * the third. */
-          hooksRef.world(CC.World.LIST[(CC.World.index + 1) % CC.World.count].id);
-          K.act = 1;
-        }
-        padWorld = down;
+        if (y && (typeof y === 'number' ? y > 0.5 : y.pressed)) worldDown = true;
       }
     }
+    if (worldDown && !padWorld && CC.World && hooksRef && hooksRef.world) {
+      /* One cycling rule rather than this open-coded forward-only copy of it, which was
+       * correct for exactly two worlds and would have needed two presses to come home from
+       * the third. */
+      hooksRef.world(CC.World.LIST[(CC.World.index + 1) % CC.World.count].id);
+      K.act = 1;
+    }
+    padWorld = worldDown;
     /* Only a deflected stick counts as somebody driving. A pad sitting on a sofa with a sticky
      * axis would otherwise hold the city in manual mode forever and the walk would never resume. */
     if (K.gx || K.gz || K.glx || K.gly || K.grun) K.any = 1;
@@ -326,7 +351,7 @@
      * tick's for the same reason the position does. Frozen under P — see autoLook. */
     if (!paused) autoLook(dt, city, t - autoOff);
     // A is this tick's now, so a take-over raised since the last one can safely be honoured.
-    if (!placed || seedWanted) seedFromAuto();
+    if (!placed || seedWanted) seedFromAuto(cam, city);
 
     // ---- the viewer ---------------------------------------------------------------------------
     /* Everything the devices asked for this tick, banked. K.mdx is a pixel delta and is consumed;
@@ -389,7 +414,12 @@
     vx += (tvx - vx) * a; vz += (tvz - vz) * a;
 
     if (mode) move(city, px + vx * dt, pz + vz * dt);
-    else { px = A.x; pz = A.z; }               // parked on the autopilot so a take-over is seamless
+    else {
+      /* Parked on the autopilot so a take-over is seamless — but not until the hand-back has faded
+       * out, or there is no viewer position left for it to fade from. */
+      if (slide === 2) slide = clearWay(city);
+      if (!(slide && blend > 0)) { px = A.x; pz = A.z; }
+    }
 
     var spd = Math.sqrt(vx * vx + vz * vz);
     bob += spd * dt * 2.1;
@@ -497,6 +527,7 @@
     hooksRef = hooks || null;
     el = canvas || doc.documentElement;
 
+    var DRIVE = /^(Key[WASDC]|Numpad[58]|Arrow(Left|Right|Up|Down)|ControlLeft)$/;   // hit 1 below
     function set(e, down) {
       var c = e.code || '', h = e.key || '';
       var hit = 1;
@@ -509,7 +540,9 @@
         case 'ArrowRight': K.yawR = down; break;
         case 'ArrowUp': K.pitchU = down; break;
         case 'ArrowDown': K.pitchD = down; break;
-        case 'ShiftLeft': case 'ShiftRight': K.run = down; break;
+        /* A modifier, not a direction: on its own it moves nobody, and it is half of Shift+2,
+         * Shift+T and ?, none of which may take the camera. */
+        case 'ShiftLeft': case 'ShiftRight': K.run = down; hit = 2; break;
         case 'KeyC': case 'ControlLeft': K.crouch = down; break;
         default: hit = 0;
       }
@@ -631,7 +664,8 @@
       var tg = e.target;
       if (tg && (tg.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName || ''))) return;
       if (e.code === 'Space' && tg && /^(BUTTON|A)$/.test(tg.tagName || '')) return;
-      if (e.repeat) { K.any = 1; return; }
+      /* A held key keeps the idle timer off, but only a drive key may keep the camera. */
+      if (e.repeat) { if (DRIVE.test(e.code || '')) K.any = 1; else K.act = 1; return; }
       if (set(e, 1) && e.code !== 'Tab') { /* handled */ }
     });
     win.addEventListener('keyup', function (e) { set(e, 0); });
@@ -723,6 +757,7 @@
       K.any = 1;
     });
     win.addEventListener('wheel', function (e) {
+      if (!e.deltaY || (hooks && hooks.blocked && hooks.blocked())) return;
       fovT = clamp(fovT + (e.deltaY > 0 ? 0.045 : -0.045), 1.02, 1.52);
       K.any = 1;
     }, { passive: true });
@@ -778,7 +813,7 @@
       K.fwd = K.back = K.left = K.right = K.run = K.crouch = 0;
       K.yawL = K.yawR = K.pitchU = K.pitchD = 0; K.mdx = 0; K.mdy = 0; K.any = 0; K.act = 0;
       K.tx = K.tz = K.trun = 0; K.gx = K.gz = K.grun = 0; K.glx = K.gly = 0;
-      seedWanted = 0; padWorld = 0;
+      seedWanted = 0; padWorld = 0; slide = 0;
       /* N rebuilds the city and calls through here, and a new city that arrives paused is a viewer
        * staring at a still they did not ask for. */
       paused = 0; Control.paused = 0;
