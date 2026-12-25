@@ -626,6 +626,10 @@ Everything here runs without a browser, which is how the thing gets verified at 
 The renderer is deterministic: the same seed and frame give a byte-identical picture in a browser
 and in `headless.cjs`, which is what makes any of the above worth running.
 
+Tests: `node --test tests/*.test.js`, Node 20+, no browser and no packages. They run the real `src/`
+and the shipped `index.html`, and fail if the page is not what `src/` builds. The flash gates above
+are not among them.
+
 ## A note on the screenshots
 
 They are rendered with `tools/headless.cjs` and `tools/topng.py`, not captured from a browser
