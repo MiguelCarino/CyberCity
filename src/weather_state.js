@@ -201,6 +201,13 @@
   var S = 0;                           // seed
   var segT = [], segI = [];            // segment start times and preset indices, extended on demand
   var forcedI = -1, forcedAt = -1e9;   // viewer override and when it was asked for
+  /* The two blends that do not start on a row of the table. HOLD is the sky that was showing when
+   * the viewer asked for another one, and LEAD is the sky the override left behind when the
+   * schedule took over again, at the start of segment leadK. Both are shaped like a preset so
+   * apply() reads them like one; without them either change jumps to the previous scheduled preset
+   * for a tick and blends from there. */
+  var HOLD = { name: '', p: [] }, LEAD = { name: '', p: [] }, leadK = -1;
+  function snap(o) { o.name = W.name; for (var i = 0; i < KEYS.length; i++) o.p[i] = W[KEYS[i]]; }
 
   /* Not every state follows every other. Sun does not come out in the middle of a downpour; it
    * dries off through rain and drizzle first. The row is the current preset, the values are the
@@ -238,13 +245,13 @@
   for (var ki = 0; ki < KEYS.length; ki++) W[KEYS[ki]] = PRESETS_CYBER[REF_I].p[ki];
 
   function apply(a, b, f) {
-    var A = PRESETS[a].p, B = PRESETS[b].p;
+    var A = a.p, B = b.p;
     for (var i = 0; i < KEYS.length; i++) W[KEYS[i]] = A[i] + (B[i] - A[i]) * f;
-    W.from = PRESETS[a].name; W.to = PRESETS[b].name; W.blend = f;
+    W.from = a.name; W.to = b.name; W.blend = f;
     /* The name is what the frame's hint line prints, and printing the target the instant the
      * blend starts would name a downpour over a dry road. It flips at the halfway point, which is
      * about where the eye agrees. */
-    W.name = PRESETS[f < 0.5 ? a : b].name;
+    W.name = (f < 0.5 ? a : b).name;
   }
 
   function update(dt, t) {
@@ -262,17 +269,18 @@
       /* An override does not pause the schedule underneath it — it holds until the schedule
        * itself moves on, at which point the city takes its weather back. That is the difference
        * between a control and a mode: nothing here has to be switched off again. */
-      var fi = t - forcedAt;
-      if (fi < 0) { forcedI = -1; }                  // scrubbed backwards past the keypress
-      else if (k > 0 && segT[k] > forcedAt) { forcedI = -1; }   // schedule moved on; release
-      else {
-        apply(prev, forcedI, fi < TRANS_FORCED ? smooth(fi / TRANS_FORCED) : 1);
+      var fi = t - forcedAt, out = k > 0 && segT[k] > forcedAt;
+      if (out) fi = segT[k] - forcedAt;              // schedule moved on; where the override had got to
+      if (fi >= 0) {
+        apply(HOLD, PRESETS[forcedI], fi < TRANS_FORCED ? smooth(fi / TRANS_FORCED) : 1);
         W.forced = true;
-        return W;
+        if (!out) return W;
+        snap(LEAD); leadK = k;                       // released: segment k blends in from here
       }
+      forcedI = -1;                                  // released, or scrubbed back past the keypress
     }
     W.forced = false;
-    apply(prev, cur, f);
+    apply(k === leadK ? LEAD : PRESETS[prev], PRESETS[cur], f);
     return W;
   }
 
@@ -344,7 +352,7 @@
        * happened to be exactly six rows. A one-row table indexes 1 + 0*0 = 1 and walks off the end;
        * this makes it 0, which is the only row there is. */
       segI = [PRESETS.length > 1 ? 1 + ((hash1(0, S + 313) * (PRESETS.length - 1)) | 0) : 0];
-      forcedI = -1; forcedAt = -1e9;
+      forcedI = -1; forcedAt = -1e9; leadK = -1;
       update(0, 0);
     },
     update: update,
@@ -356,6 +364,7 @@
       if (i < 0) for (var j = 0; j < PRESETS.length; j++)
         if (PRESETS[j].name === nameOrIdx) { i = j; break; }
       if (i < 0 || i >= PRESETS.length) return false;
+      snap(HOLD);
       forcedI = i; forcedAt = t === undefined ? 0 : t;
       return true;
     },

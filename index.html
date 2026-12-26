@@ -133,8 +133,8 @@
     </div>
   </div>
 </div>
-<script src="w/west.js?v=baf528f930"></script>
-<script src="w/jp.js?v=fa656c3016"></script>
+<script src="w/west.js?v=61679652c4"></script>
+<script src="w/jp.js?v=ed6345a266"></script>
 <script src="w/moon.js?v=b38866aba9"></script>
 <script>
 // @license magnet:?xt=urn:btih:0b31508aeb0634b347b8270c7bee4d411b5d4109&dn=agpl-3.0.txt AGPL-3.0
@@ -826,13 +826,14 @@ var CC = (function () {
   P: P, KEYS: KEYS, STOPS: STOPS, PERIOD: PERIOD,
   ALT_MAX: ALT_MAX, AZ_NOON: AZ_NOON, AZ_SWING: AZ_SWING,
 
-  init: function (city) {
+  init: function (city, ran) {
    S = city && city.seed !== undefined ? (city.seed | 0) : 0;
 
    var h = CC.hash1 ? CC.hash1(0, (S + 4177) | 0) : 0.5;
 
    off += (0.62 + h * 0.35) * PERIOD - base;
    base = (0.62 + h * 0.35) * PERIOD;
+   if (ran > 0 && !frozen) off += ran;
    return update(0, 0);
   },
   update: update,
@@ -959,6 +960,9 @@ var CC = (function () {
  var segT = [], segI = [];
  var forcedI = -1, forcedAt = -1e9;
 
+ var HOLD = { name: '', p: [] }, LEAD = { name: '', p: [] }, leadK = -1;
+ function snap(o) { o.name = W.name; for (var i = 0; i < KEYS.length; i++) o.p[i] = W[KEYS[i]]; }
+
  var NEXT_CYBER = [
     [0, 5, 2, 0, 3, 0],
     [4, 0, 5, 1, 3, 1],
@@ -990,11 +994,11 @@ var CC = (function () {
  for (var ki = 0; ki < KEYS.length; ki++) W[KEYS[ki]] = PRESETS_CYBER[REF_I].p[ki];
 
  function apply(a, b, f) {
-  var A = PRESETS[a].p, B = PRESETS[b].p;
+  var A = a.p, B = b.p;
   for (var i = 0; i < KEYS.length; i++) W[KEYS[i]] = A[i] + (B[i] - A[i]) * f;
-  W.from = PRESETS[a].name; W.to = PRESETS[b].name; W.blend = f;
+  W.from = a.name; W.to = b.name; W.blend = f;
 
-  W.name = PRESETS[f < 0.5 ? a : b].name;
+  W.name = (f < 0.5 ? a : b).name;
  }
 
  function update(dt, t) {
@@ -1009,17 +1013,18 @@ var CC = (function () {
 
   if (forcedI >= 0) {
 
-   var fi = t - forcedAt;
-   if (fi < 0) { forcedI = -1; }
-   else if (k > 0 && segT[k] > forcedAt) { forcedI = -1; }
-   else {
-    apply(prev, forcedI, fi < TRANS_FORCED ? smooth(fi / TRANS_FORCED) : 1);
+   var fi = t - forcedAt, out = k > 0 && segT[k] > forcedAt;
+   if (out) fi = segT[k] - forcedAt;
+   if (fi >= 0) {
+    apply(HOLD, PRESETS[forcedI], fi < TRANS_FORCED ? smooth(fi / TRANS_FORCED) : 1);
     W.forced = true;
-    return W;
+    if (!out) return W;
+    snap(LEAD); leadK = k;
    }
+   forcedI = -1;
   }
   W.forced = false;
-  apply(prev, cur, f);
+  apply(k === leadK ? LEAD : PRESETS[prev], PRESETS[cur], f);
   return W;
  }
 
@@ -1050,7 +1055,7 @@ var CC = (function () {
    segT = [0];
 
    segI = [PRESETS.length > 1 ? 1 + ((hash1(0, S + 313) * (PRESETS.length - 1)) | 0) : 0];
-   forcedI = -1; forcedAt = -1e9;
+   forcedI = -1; forcedAt = -1e9; leadK = -1;
    update(0, 0);
   },
   update: update,
@@ -1061,6 +1066,7 @@ var CC = (function () {
    if (i < 0) for (var j = 0; j < PRESETS.length; j++)
     if (PRESETS[j].name === nameOrIdx) { i = j; break; }
    if (i < 0 || i >= PRESETS.length) return false;
+   snap(HOLD);
    forcedI = i; forcedAt = t === undefined ? 0 : t;
    return true;
   },
@@ -2364,7 +2370,7 @@ var CC = (function () {
     h = hash2((u / 0.42) | 0, 0, sd ^ 0x9F83);
     if (h < 0.72) {
      a = h < 0.20 ? lite2 : lite;
-     return fset(FILL[(h * 1.7 * FILL_N) | 0], a, L_LIT[a] * (0.88 + h * 0.20));
+     return fset(FILL[(h / 0.72 * FILL_N) | 0], a, L_LIT[a] * (0.88 + h * 0.20));
     }
     return fset(0, P.shadow, 0);
    }
@@ -3435,8 +3441,17 @@ W("surf_west.js");
 
  var A = { x: 0, z: 0, yaw: 0, eyeY: 1.7, fov: 1.25 };
 
- function seedFromAuto() {
-  px = A.x; pz = A.z; pyaw = A.yaw; vx = 0; vz = 0; placed = 1; seedWanted = 0;
+ function seedFromAuto(cam, city) {
+  vx = 0; vz = 0; placed = 1; seedWanted = 0;
+
+  if (blend > 0) {
+   if (solid(city, cam.x, cam.z)) return;
+   var b = smooth(blend);
+   px = cam.x; pz = cam.z; pyaw = cam.yaw; fovT = cam.fov;
+   pitch = apitch + (pitch - apitch) * b; blend = 1;
+   return;
+  }
+  px = A.x; pz = A.z; pyaw = A.yaw;
 
   pitch = apitch;
  }
@@ -3476,9 +3491,17 @@ W("surf_west.js");
   seedWanted = 1;
  }
 
+ var slide = 0;
+ function clearWay(city) {
+  if (!city || !city.height) return 1;
+  var dx = A.x - px, dz = A.z - pz, n = Math.ceil(Math.sqrt(dx * dx + dz * dz) * 2);
+  for (var i = 1; i < n; i++) if (city.height(px + dx * i / n, pz + dz * i / n) > 0) return 0;
+  return 1;
+ }
+
  function giveBack(city, t) {
   if (!mode) return;
-  mode = 0;
+  mode = 0; slide = 2;
   if (t === undefined) t = 0;
 
   if (city && city.nearestRouteS) {
@@ -3508,6 +3531,7 @@ W("surf_west.js");
   }
   var pads = navigator.getGamepads();
   if (!pads) return;
+  var worldDown = false;
   for (var i = 0; i < pads.length; i++) {
    var p = pads[i];
    if (!p || !p.connected || !p.axes || p.axes.length < 2) continue;
@@ -3530,15 +3554,15 @@ W("surf_west.js");
     }
 
     var y = b[3];
-    var down = y ? (typeof y === 'number' ? y > 0.5 : !!y.pressed) : false;
-    if (down && !padWorld && CC.World && hooksRef && hooksRef.world) {
-
-     hooksRef.world(CC.World.LIST[(CC.World.index + 1) % CC.World.count].id);
-     K.act = 1;
-    }
-    padWorld = down;
+    if (y && (typeof y === 'number' ? y > 0.5 : y.pressed)) worldDown = true;
    }
   }
+  if (worldDown && !padWorld && CC.World && hooksRef && hooksRef.world) {
+
+   hooksRef.world(CC.World.LIST[(CC.World.index + 1) % CC.World.count].id);
+   K.act = 1;
+  }
+  padWorld = worldDown;
 
   if (K.gx || K.gz || K.glx || K.gly || K.grun) K.any = 1;
  }
@@ -3563,7 +3587,7 @@ W("surf_west.js");
 
   if (!paused) autoLook(dt, city, t - autoOff);
 
-  if (!placed || seedWanted) seedFromAuto();
+  if (!placed || seedWanted) seedFromAuto(cam, city);
 
   qYaw += (K.mdx * MOUSE) + (K.yawR - K.yawL) * KEYLOOK * dt +
       K.glx * (K.glx < 0 ? -K.glx : K.glx) * PADLOOK * dt;
@@ -3604,7 +3628,11 @@ W("surf_west.js");
   vx += (tvx - vx) * a; vz += (tvz - vz) * a;
 
   if (mode) move(city, px + vx * dt, pz + vz * dt);
-  else { px = A.x; pz = A.z; }
+  else {
+
+   if (slide === 2) slide = clearWay(city);
+   if (!(slide && blend > 0)) { px = A.x; pz = A.z; }
+  }
 
   var spd = Math.sqrt(vx * vx + vz * vz);
   bob += spd * dt * 2.1;
@@ -3670,6 +3698,7 @@ W("surf_west.js");
   hooksRef = hooks || null;
   el = canvas || doc.documentElement;
 
+  var DRIVE = /^(Key[WASDC]|Numpad[58]|Arrow(Left|Right|Up|Down)|ControlLeft)$/;
   function set(e, down) {
    var c = e.code || '', h = e.key || '';
    var hit = 1;
@@ -3682,7 +3711,8 @@ W("surf_west.js");
     case 'ArrowRight': K.yawR = down; break;
     case 'ArrowUp': K.pitchU = down; break;
     case 'ArrowDown': K.pitchD = down; break;
-    case 'ShiftLeft': case 'ShiftRight': K.run = down; break;
+
+    case 'ShiftLeft': case 'ShiftRight': K.run = down; hit = 2; break;
     case 'KeyC': case 'ControlLeft': K.crouch = down; break;
     default: hit = 0;
    }
@@ -3754,7 +3784,8 @@ W("surf_west.js");
    var tg = e.target;
    if (tg && (tg.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName || ''))) return;
    if (e.code === 'Space' && tg && /^(BUTTON|A)$/.test(tg.tagName || '')) return;
-   if (e.repeat) { K.any = 1; return; }
+
+   if (e.repeat) { if (DRIVE.test(e.code || '')) K.any = 1; else K.act = 1; return; }
    if (set(e, 1) && e.code !== 'Tab') {   }
   });
   win.addEventListener('keyup', function (e) { set(e, 0); });
@@ -3826,6 +3857,7 @@ W("surf_west.js");
    K.any = 1;
   });
   win.addEventListener('wheel', function (e) {
+   if (!e.deltaY || (hooks && hooks.blocked && hooks.blocked())) return;
    fovT = clamp(fovT + (e.deltaY > 0 ? 0.045 : -0.045), 1.02, 1.52);
    K.any = 1;
   }, { passive: true });
@@ -3865,7 +3897,7 @@ W("surf_west.js");
    K.fwd = K.back = K.left = K.right = K.run = K.crouch = 0;
    K.yawL = K.yawR = K.pitchU = K.pitchD = 0; K.mdx = 0; K.mdy = 0; K.any = 0; K.act = 0;
    K.tx = K.tz = K.trun = 0; K.gx = K.gz = K.grun = 0; K.glx = K.gly = 0;
-   seedWanted = 0; padWorld = 0;
+   seedWanted = 0; padWorld = 0; slide = 0;
 
    paused = 0; Control.paused = 0;
    if (hooksRef && hooksRef.paused) hooksRef.paused(0);
@@ -7725,7 +7757,7 @@ W("elements/moon_ground.js");
 
  function cloudAt(dx, dy, dz, t) {
 
-  var d = CC.reducedMotion ? 0 : t * (0.045 + 0.14 * W_WIND);
+  var d = CC.reducedMotion ? 0 : t * 0.045 + 0.14 * (CC.Wind ? CC.Wind.sum : t * W_WIND);
   return vnoise(dx * 9.0 + dz * 2.5 + d, 0x6C1) * 0.56 +
      vnoise(dz * 7.5 - dx * 3.0 + dy * 6.5 - d * 0.62, 0x6C2) * 0.44;
  }
@@ -8781,7 +8813,7 @@ W("elements/moon_ground.js");
   for (var r = r0; r <= r1; r++) put(f, x, r, ch, col, lum, dist);
  }
 
- var stalls = null, STALL_N = 3, PUFF_N = 5;
+ var stalls = null, stallCity = null, STALL_N = 3, PUFF_N = 5;
 
  CC.ELEMENTS.push({
   name: 'foodstalls',
@@ -8793,6 +8825,7 @@ W("elements/moon_ground.js");
    this.seed = (rng() * 2147483647) | 0;
 
    this.boot = 0;
+   stallCity = city;
    stalls = new Array(STALL_N);
    for (var i = 0; i < STALL_N; i++)
     stalls[i] = { x: 0, z: 0, side: 1, n: i * 37 + 1, live: 0, hue: P.amber,
@@ -9259,6 +9292,8 @@ W("elements/moon_ground.js");
   world: ['cyber', 'west', 'japan'],
   init: function (city, rng, dims) {
    this.city = city;
+
+   if (stallCity !== city) stalls = null;
 
    PED_ARCH_W = (city && PED_ARCH[city.world]) ? 1 : 0;
    PED_PRE = (city && PED_PRE_W[city.world]) ? 1 : 0;
@@ -10938,7 +10973,8 @@ W("elements/moon_ground.js");
 
  var wChill = 0, wSleet = 0, wBreath = 0;
 
- var WIND = { x: 0.0, z: 0.0, dirX: 0.0, dirZ: 1.0, base: 0.0, speed: 0.0, gust: 0.55, mult: 1.0 };
+ var WIND = { x: 0.0, z: 0.0, dirX: 0.0, dirZ: 1.0, base: 0.0, speed: 0.0, gust: 0.55, mult: 1.0,
+       run: 0.0, sum: 0.0 };
  var WBASE = 2.4, windWorld, wSeed = 0;
  function initWind(rng) {
   if (windWorld === WCITY) return;
@@ -10948,11 +10984,14 @@ W("elements/moon_ground.js");
   WIND.dirX = Math.cos(a); WIND.dirZ = Math.sin(a);
   wSeed = smallSeed(rng);
   wxT = -1e9;
+  WIND.run = 0; WIND.sum = 0;
  }
 
  var wxT = -1e9;
  function syncWeather(t) {
   if (t === wxT) return;
+
+  var adv = wxT < 0 || t < wxT ? 0 : Math.min(t - wxT, 0.1);
   wxT = t;
 
   var W = (CC.Weather && CC.Weather.P) || WFALL;
@@ -10974,6 +11013,7 @@ W("elements/moon_ground.js");
   WIND.base = WBASE * (0.35 + 0.65 * clamp(dWind, 0, 1.85));
   WIND.speed = WIND.base * g;
   WIND.x = WIND.dirX * WIND.speed; WIND.z = WIND.dirZ * WIND.speed;
+  WIND.run += WIND.speed * adv; WIND.sum += pWind * adv;
 
   var cf = vnoise(t * 0.0037 + 11.3, wSeed + 17) * 0.66 + vnoise(t * 0.0119, wSeed + 23) * 0.34;
   cf *= cf;
@@ -11118,7 +11158,7 @@ W("elements/moon_ground.js");
 
     var SH_K = 0.24, SH_MIN = 0.30;
     var shAmp = clamp(0.62 * dWind, 0, 1.0);
-    var shPh = -tt * WIND.speed * SH_K;
+    var shPh = CC.reducedMotion ? 0 : -WIND.run * SH_K;
     var splash = clamp((pRain - 0.60) / 0.40, 0, 1);
 
     for (var i = 0; i < use; i++) {
@@ -11410,7 +11450,6 @@ W("elements/moon_ground.js");
    var tt0 = t !== undefined ? t : fgT;
    syncWeather(tt0);
    bindView(frame, cam);
-   var tt = CC.reducedMotion ? 0 : tt0;
    var rows = frame.rows, cols = frame.cols;
    var thick = clamp(dFog, 0, 3.4);
 
@@ -11428,7 +11467,8 @@ W("elements/moon_ground.js");
    var nearW = lerp(4.5, 1.6, clamp(thick - 1, 0, 1));
    var farW = lerp(70, 96, clamp(thick - 1, 0, 1));
 
-   var drx = WIND.x * tt * 0.18 * 0.058, drz = WIND.z * tt * 0.18 * 0.058;
+   var run = CC.reducedMotion ? 0 : WIND.run * 0.18 * 0.058;
+   var drx = WIND.dirX * run, drz = WIND.dirZ * run;
    var r0 = Math.ceil(vHorizon);
 
    for (var r = r0; r < rows; r++) {
@@ -11538,12 +11578,12 @@ W("elements/moon_ground.js");
    var scud = clamp((pCloud - 0.78) / 0.22, 0, 1);
    if (scud < 0.02) return;
    bindView(frame, cam);
-   var tt = CC.reducedMotion ? 0 : tt0;
    var cols = frame.cols, rows = frame.rows;
    var dist = frame.dist;
    var rise = CL_BASE - vEyeY;
 
-   var drx = WIND.x * tt * 1.8 * 0.0075, drz = WIND.z * tt * 1.8 * 0.0075;
+   var run = CC.reducedMotion ? 0 : WIND.run * 1.8 * 0.0075;
+   var drx = WIND.dirX * run, drz = WIND.dirZ * run;
    var th = 0.52 - 0.16 * scud;
    var r1 = Math.floor(vHorizon);
    if (r1 > rows) r1 = rows;
@@ -12112,7 +12152,7 @@ W("elements/west_town.js");
   cam.x = city && city.startX !== undefined ? city.startX : 0.5;
   cam.z = city && city.startZ !== undefined ? city.startZ : 0.5;
 
-  if (CC.Daylight) CC.Daylight.init(city);
+  if (CC.Daylight) CC.Daylight.init(city, simT);
   if (CC.Weather) CC.Weather.init(city, CC.mulberry(seed ^ 0x5bf03635));
   if (CC.Control) CC.Control.reset();
   var rng = CC.mulberry(seed ^ 0x9e3779b9);
@@ -12292,7 +12332,17 @@ W("elements/west_town.js");
    if (ns !== null && ns !== seed) moved = 1;
    if (moved) build(ns === null ? seed : ns);
   });
-  window.addEventListener('pointerdown', function (e) { if (onStage(e)) goFullscreen(); }, { passive: true });
+
+  var tap = 0;
+  window.addEventListener('pointerdown', function (e) {
+   var on = onStage(e);
+   tap = on && (e.pointerType === 'touch' || e.pointerType === 'pen');
+   if (on && !tap) goFullscreen();
+  }, { passive: true });
+  window.addEventListener('click', function (e) {
+   if (tap && onStage(e)) goFullscreen();
+   tap = 0;
+  });
   window.addEventListener('keydown', function (e) {
    if (!e.metaKey && !e.ctrlKey && !e.altKey && onStage(e) && e.key !== 'Escape') goFullscreen();
   });

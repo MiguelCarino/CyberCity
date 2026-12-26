@@ -1042,7 +1042,7 @@ W["elements/west_desert.js"] = function (CC) {
 
      if (project(wxp, 0.02, wzp))
       emit(f, Math.floor(PJ.x), Math.floor(PJ.y), g2 < 0.5 ? G_UNDER : G_TILDE,
-        hot ? P.white : leafC(oh / 0.32, dF), (18 + 66 * day + 76 * dF) * (0.6 + 0.6 * g2), PJ.d);
+        hot ? P.white : leafC(gh / 0.34, dF), (18 + 66 * day + 76 * dF) * (0.6 + 0.6 * g2), PJ.d);
 
      if (g2 > 0.62 && (u2 < -0.35 || u2 > 0.35) && project(wxp, 0.10 + g2 * 0.34, wzp))
       emit(f, Math.floor(PJ.x), Math.floor(PJ.y), g2 > 0.86 ? G_QUOTE : G_TICK,
@@ -1118,7 +1118,9 @@ W["elements/west_desert.js"] = function (CC) {
   else { wdx = 0.92; wdz = 0.39; wspd = 2.4 * (0.35 + 0.65 * clamp(W_WIND, 0, 1.85)); }
 
   var tt = CC.reducedMotion ? 7.0 : V.t;
-  var travX = wdx * wspd * tt, travZ = wdz * wspd * tt;
+
+  var run = Wd && !CC.reducedMotion ? Wd.run : wspd * tt;
+  var travX = wdx * run, travZ = wdz * run;
 
   var crossV = (wdx * V.rgx + wdz * V.rgz) * wspd;
   var dirSign = crossV < 0 ? -1 : 1;
@@ -1187,7 +1189,7 @@ W["elements/west_desert.js"] = function (CC) {
   if (vl < 5) return;
   var top = Math.floor(V.horizon - V.rows * 0.10);
   if (top < 0) top = 0;
-  var drift = tt * wspd * 0.055, vy, vx2;
+  var drift = run * 0.055, vy, vx2;
   for (vy = top; vy < rows; vy++) {
    var band = (vy - top) / (rows - top);
    var dv = 0.10 + 0.34 * band * veil;

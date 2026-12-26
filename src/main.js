@@ -161,7 +161,7 @@
      * read it: an element's init() may size itself to the hour, and the weather director's first
      * update happens under whatever sky the clock says. Unlike the weather it is NOT reset by a
      * rebuild — see daylight.js's init — so pressing 2 at noon puts you on the frontier at noon. */
-    if (CC.Daylight) CC.Daylight.init(city);
+    if (CC.Daylight) CC.Daylight.init(city, simT);
     if (CC.Weather) CC.Weather.init(city, CC.mulberry(seed ^ 0x5bf03635));
     if (CC.Control) CC.Control.reset();
     var rng = CC.mulberry(seed ^ 0x9e3779b9);
@@ -455,7 +455,19 @@
       if (ns !== null && ns !== seed) moved = 1;   // same reason: navigating to #0 is a real move
       if (moved) build(ns === null ? seed : ns);
     });
-    window.addEventListener('pointerdown', function (e) { if (onStage(e)) goFullscreen(); }, { passive: true });
+    /* A mouse press is a user gesture; a finger or a pen landing is not — the browser only counts
+     * the lift, so a request made on touch pointerdown is always refused. A tap therefore asks on
+     * its click, which a drag of the walk or look thumb does not produce. */
+    var tap = 0;
+    window.addEventListener('pointerdown', function (e) {
+      var on = onStage(e);
+      tap = on && (e.pointerType === 'touch' || e.pointerType === 'pen');
+      if (on && !tap) goFullscreen();
+    }, { passive: true });
+    window.addEventListener('click', function (e) {
+      if (tap && onStage(e)) goFullscreen();
+      tap = 0;
+    });
     window.addEventListener('keydown', function (e) {
       if (!e.metaKey && !e.ctrlKey && !e.altKey && onStage(e) && e.key !== 'Escape') goFullscreen();
     });

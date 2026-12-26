@@ -1567,12 +1567,12 @@ W["elements/jp_town.js"] = function (CC) {
   var c = centreOf(axis, idx), hw = halfOf(axis, idx);
   var here = alongOf(axis);
 
-  var cx0 = c + 0.5, best = -1, bd = 1e9, a;
+  var cx0 = c + 0.5, best = 0, bd = 1e9, a;
   for (a = here - 120; a < here + 120; a += 2) {
    var dd = CITY.rivD(wxOf(axis, a, cx0), wzOf(axis, a, cx0));
    if (dd < bd) { bd = dd; best = a; }
   }
-  if (best < 0 || bd > 3.0) return;
+  if (bd > 3.0) return;
 
   var half = hw + 0.5;
   var lit = litFace(0, 1);

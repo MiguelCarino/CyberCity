@@ -48,14 +48,18 @@ const ONLY = (function () {
  * the baseline landed. It is still parsed as JSON, because a block that does not parse is a search
  * result that silently stops having a card, and nothing else in the repo would notice.
  *
- * Anything else is held tight, so the shim cannot quietly test less than ships: exactly one inline
- * classic script; every src tag points at a w/*.js that exists; and every w/*.js on disk is loaded
+ * The theme bootstrap in the head is the fleet's, like the chrome below: it sets one attribute on
+ * <html> before first paint and the city never reads it. It is known by that attribute, compiled so
+ * that a broken one still fails here, and not run.
+ *
+ * Anything else is held tight, so the shim cannot quietly test less than ships: at most one theme
+ * bootstrap and exactly one other inline classic script; every src tag points at a w/*.js that exists; and every w/*.js on disk is loaded
  * by the page — a chunk the build wrote and the page forgot is a world that renders as the city. */
 const html = fs.readFileSync(PAGE, 'utf8');
 const TAG = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
 const SCRIPTS = [];
 const loaded = [];
-let inlineCount = 0, MAIN = null, t;
+let inlineCount = 0, themeCount = 0, MAIN = null, t;
 const MARK = '/* src/main.js */';
 const lineOf = (i) => html.slice(0, i).split('\n').length;   // 1-based line of an offset
 while ((t = TAG.exec(html))) {
@@ -63,10 +67,10 @@ while ((t = TAG.exec(html))) {
   if (/\btype\s*=\s*["']?application\/ld\+json/i.test(attrs)) { JSON.parse(t[2]); continue; }
   if (/\btype\s*=/i.test(attrs)) throw new Error('domshim: unexpected <script' + attrs + '> in index.html');
   const src = /\bsrc\s*=\s*["']([^"']+)["']/i.exec(attrs);
-  /* The fleet chrome (navbar, language, i18n, the help overlay's ui.js) is not the city: build.js
+  /* The fleet chrome (navbar, theme, language, i18n, the help overlay's ui.js) is not the city: build.js
    * writes those tags after the bundle, deferred, and they need a real browser. They are named
    * here one by one, so a stray script anywhere else still fails below, and each must exist. */
-  if (src && /^(carino-navbar|carino-lang|i18n|ui)\.js$/.test(src[1]) && /\bdefer\b/i.test(attrs)) {
+  if (src && /^(carino-navbar|carino-theme|carino-lang|i18n|ui)\.js$/.test(src[1]) && /\bdefer\b/i.test(attrs)) {
     if (!fs.existsSync(path.join(ROOT, src[1]))) throw new Error('domshim: index.html loads ' + src[1] + ', which does not exist');
     continue;
   }
@@ -85,6 +89,11 @@ while ((t = TAG.exec(html))) {
     SCRIPTS.push({ name: sm[1], s: new vm.Script(body, { filename: sm[1] }) });
     continue;
   }
+  if (t[2].indexOf(MARK) < 0 && t[2].indexOf("setAttribute('data-carino-theme'") >= 0) {
+    if (++themeCount > 1) throw new Error('domshim: expected at most 1 theme bootstrap in index.html');
+    new vm.Script(t[2], { filename: 'index.html', lineOffset: lineOf(t.index) - 1 });
+    continue;
+  }
   inlineCount++;
   /* The bundle leaks nothing to window on purpose, so there is no way to inspect CC from outside.
    * One call is spliced in — with NO newline, so every stack line number still matches index.html —
@@ -96,7 +105,7 @@ while ((t = TAG.exec(html))) {
   SCRIPTS.push({ name: 'index.html', s: new vm.Script(body.replace(MARK, '__export(CC);' + MARK),
     { filename: 'index.html', lineOffset: lineOf(t.index + t[0].indexOf('>') + 1 + (t[2].length - body.length)) - 1 }) });
 }
-if (inlineCount !== 1) throw new Error('domshim: expected exactly 1 inline <script> in index.html, found ' + inlineCount);
+if (inlineCount !== 1) throw new Error('domshim: expected exactly 1 inline city <script> in index.html, found ' + inlineCount);
 const WDIR = path.join(ROOT, 'w');
 for (const f of (fs.existsSync(WDIR) ? fs.readdirSync(WDIR) : []))
   if (f.endsWith('.js') && loaded.indexOf('w/' + f) < 0)
