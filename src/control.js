@@ -322,7 +322,16 @@
      * presets is plainly still there, but they must not seize the camera: changing the sky is not
      * a reason for the walk to stop. Folding both into one flag is why pressing P used to hand the
      * viewer a camera they had not asked for, standing still. */
-    if (K.any || K.act) {
+    /* AND A HELD INPUT IS NOT IDLENESS. The timer was reset by EVENTS only, and a held control does
+     * not have to produce any: key auto-repeat belongs to the last key pressed, so hold W, tap D to
+     * round a corner, and W is still down with nothing repeating; a thumb resting on the touch
+     * stick sends no pointermove at all while it holds still. Fifteen seconds of either and the
+     * autopilot took the camera back from somebody who was still walking. A channel that is held
+     * keeps manual mode alive; it does not TAKE the camera (only an event does that), so Escape
+     * with W still down gives the walk back and it stays given back. */
+    var held = K.fwd || K.back || K.left || K.right || K.yawL || K.yawR || K.pitchU || K.pitchD ||
+               K.crouch || K.tx || K.tz;
+    if (K.any || K.act || (mode && held)) {
       idle = 0;
       if (K.any && !mode) takeOver();
       K.any = 0; K.act = 0;
@@ -540,8 +549,11 @@
         case 'ArrowRight': K.yawR = down; break;
         case 'ArrowUp': K.pitchU = down; break;
         case 'ArrowDown': K.pitchD = down; break;
-        /* A modifier, not a direction: on its own it moves nobody, and it is half of Shift+2,
-         * Shift+T and ?, none of which may take the camera. */
+        /* RUN IS A MODIFIER, NOT A DRIVE INPUT (hit 2, not 1). Shift on its own moves nothing —
+         * it only changes how fast W walks — but it is also the key the weather presets are
+         * reached through, and counted as driving, the Shift of every Shift+3 took the camera off
+         * the autopilot and left the walk standing still for fifteen seconds. The shim could not
+         * see it: it sends the digit with shiftKey set and never the Shift keydown itself. */
         case 'ShiftLeft': case 'ShiftRight': K.run = down; hit = 2; break;
         case 'KeyC': case 'ControlLeft': K.crouch = down; break;
         default: hit = 0;
@@ -651,9 +663,19 @@
        * was walkable at all was precisely the viewer who never got to read the rest of the list.
        * Eight seconds is eight seconds; it is three rows of dim slate in a corner and it can share
        * the screen with somebody walking. */
-      if (hit === 1) K.any = 1;
-      else if (hit === 2) K.act = 1;
+      /* AND NEITHER MAY A RELEASE. keyup runs through here too, with down = 0, and a drive key
+       * coming UP was counted as a fresh drive input: hold W, press Escape to hand the walk back,
+       * let go of W — and the release took the camera straight back again. Letting go is somebody
+       * being present (it resets the idle clock), never somebody starting to drive. */
+      if (hit === 1 && down) K.any = 1;
+      else if (hit) K.act = 1;
       return hit;
+    }
+
+    /* Is this event aimed at the page's own controls rather than at the city? The same three
+     * containers main.js's onStage() names, and for the same reason. */
+    function inChrome(tg) {
+      return !!(tg && tg.closest && tg.closest('#carinoNav, .modal-scrim, [data-carino-actions]'));
     }
 
     win.addEventListener('keydown', function (e) {
@@ -664,7 +686,18 @@
       var tg = e.target;
       if (tg && (tg.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName || ''))) return;
       if (e.code === 'Space' && tg && /^(BUTTON|A)$/.test(tg.tagName || '')) return;
-      /* A held key keeps the idle timer off, but only a drive key may keep the camera. */
+      /* TAB IS THE BROWSER'S WHEN THE FOCUS IS ALREADY IN THE PAGE'S OWN CONTROLS, and Shift+Tab
+       * always. Tab here means "take the camera / give it back" and is preventDefault-ed, which is
+       * right on the stage and was applied everywhere: with the navbar's Pause and Help buttons
+       * and its About window on the page, a keyboard could never move focus between them — every
+       * Tab toggled the walk instead. Shift+Tab is the way in from the stage (it was a second
+       * spelling of the toggle nobody documents); once focus is inside the navbar, a dialog or the
+       * action buttons, plain Tab walks the controls as it does on any page. */
+      if (e.code === 'Tab' && (e.shiftKey || inChrome(tg))) return;
+      /* A REPEAT IS DRIVING ONLY IF THE KEY IS. Every auto-repeat used to raise K.any, whatever
+       * the key: hold Escape — the key that means stop — for half a second and its own repeat took
+       * the camera back; so did a held T, H, P, bracket, or any key at all that this file does not
+       * even handle. */
       if (e.repeat) { if (DRIVE.test(e.code || '')) K.any = 1; else K.act = 1; return; }
       if (set(e, 1) && e.code !== 'Tab') { /* handled */ }
     });
@@ -757,7 +790,9 @@
       K.any = 1;
     });
     win.addEventListener('wheel', function (e) {
-      if (!e.deltaY || (hooks && hooks.blocked && hooks.blocked())) return;
+      /* The wheel zooms the CITY. Scrolling the help overlay or the navbar's About window is
+       * reading, and it used to zoom the street behind the text and take the camera with it. */
+      if (!e.deltaY || (hooks && hooks.blocked && hooks.blocked()) || inChrome(e.target)) return;
       fovT = clamp(fovT + (e.deltaY > 0 ? 0.045 : -0.045), 1.02, 1.52);
       K.any = 1;
     }, { passive: true });

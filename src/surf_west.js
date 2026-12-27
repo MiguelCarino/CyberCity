@@ -46,7 +46,10 @@
 
   /* The one thing this file and surfaces.js MUST agree on, because raycast.js configures only one
    * of them: the config block. Resolved lazily rather than captured, so load order cannot bite. */
-  function cfg() { return CC.Surf ? CC.Surf.cfg : null; }
+  /* Resolved once it exists and then held: CC.Surf.cfg is one object for the life of the page (the
+   * city's painter fills it in place), and this is asked for on every cell. */
+  var CFGP = null;
+  function cfg() { return CFGP || (CFGP = CC.Surf ? CC.Surf.cfg : null); }
 
   /* ---- the sun ---------------------------------------------------------------------------------
    * A bearing in the same convention as everything else in the project: yaw 0 faces +z, so the
@@ -1310,6 +1313,21 @@
     return SOUT;
   }
 
+  /* THE BEARING FROM THE SUN IS A FACT ABOUT A COLUMN, and sky() is called once per CELL. The
+   * wrap below is a sin, a cos and an atan2, and the caster walks a whole column of sky at one
+   * `sx` before it moves to the next, so the three of them were being recomputed for every row of
+   * a value that had not changed. Remembered for as long as the column, the scale and the sun all
+   * hold still; the same three inputs give the same number to the bit. */
+  var sbX = NaN, sbK = 0, sbA = 0, sbD = 0;
+  function sunBear(sx, kk) {
+    if (sx !== sbX || kk !== sbK || SUN_AZ !== sbA) {
+      sbX = sx; sbK = kk; sbA = SUN_AZ;
+      var da = sx / kk - SUN_AZ;
+      sbD = Math.atan2(Math.sin(da), Math.cos(da));
+    }
+    return sbD;
+  }
+
   function sky(sx, sy, t) {
     weatherAt(t === undefined ? 0 : t); dayAt(t === undefined ? 0 : t);
     var C = cfg();
@@ -1325,9 +1343,7 @@
     if (a < 0) a = 0;
 
     /* How far round from the sun this column is, 0 at the sunset and 1 opposite it. */
-    var bear = sx / kk;
-    var da = bear - SUN_AZ;
-    da = Math.atan2(Math.sin(da), Math.cos(da));       // wrapped to -PI..PI
+    var da = sunBear(sx, kk);                          // wrapped to -PI..PI
     var away = Math.abs(da) / Math.PI;
     /* The sunset's reach round the horizon. Squared, so the glow is concentrated in the western
      * quadrant and gone by due east rather than tapering all the way round. */

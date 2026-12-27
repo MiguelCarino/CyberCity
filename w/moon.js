@@ -12,7 +12,8 @@ W["surf_moon.js"] = function (CC) {
    G_TICK = g('`'), G_DASH = g('-'), G_EQ = g('='), G_TILDE = g('~'), G_STAR = g('*'),
    G_PLUS = g('+'), G_PCT = g('%'), G_HASH = g('#'), G_8 = g('8'), G_o = g('o'), G_O = g('O');
 
- function cfg() { return CC.Surf ? CC.Surf.cfg : null; }
+ var CFGP = null;
+ function cfg() { return CFGP || (CFGP = CC.Surf ? CC.Surf.cfg : null); }
 
  var AZ_OFFSET = Math.PI;
 
@@ -409,6 +410,16 @@ W["surf_moon.js"] = function (CC) {
   return SOUT;
  }
 
+ var sbX = NaN, sbK = 0, sbA = 0, sbD = 0;
+ function sunBear(sx, kk) {
+  if (sx !== sbX || kk !== sbK || SUN_AZ !== sbA) {
+   sbX = sx; sbK = kk; sbA = SUN_AZ;
+   var da = sx / kk - SUN_AZ;
+   sbD = Math.atan2(Math.sin(da), Math.cos(da));
+  }
+  return sbD;
+ }
+
  function sky(sx, sy, t) {
   weatherAt(t === undefined ? 0 : t); dayAt(t === undefined ? 0 : t);
   var C = cfg();
@@ -421,8 +432,7 @@ W["surf_moon.js"] = function (CC) {
   var ey = Math.floor((hor - sy) * vs);
   var a = ey / rows; if (a < 0) a = 0;
 
-  var da = sx / kk - SUN_AZ;
-  da = Math.atan2(Math.sin(da), Math.cos(da));
+  var da = sunBear(sx, kk);
   var away = Math.abs(da) / Math.PI;
 
   if (away < 0.040 && a < 0.22) {
@@ -1917,23 +1927,14 @@ W["elements/moon_ground.js"] = function (CC) {
 
  function bgAt(gi, gj) {
   var idx = ((gj & BG_MASK) << BG_SH) | (gi & BG_MASK);
-  if (bgS[idx] === bgStamp) return bgH[idx];
+  if (bgS[idx] === bgStamp) return idx;
   var wx = gi * BG_PITCH, wz = gj * BG_PITCH;
   var h = CITY.height(wx, wz), h2;
   h2 = CITY.height(wx + 1, wz);     if (h2 > h) h = h2;
   h2 = CITY.height(wx, wz + 1);     if (h2 > h) h = h2;
   h2 = CITY.height(wx + 1, wz + 1); if (h2 > h) h = h2;
   bgS[idx] = bgStamp; bgH[idx] = h;
-  return h;
- }
-
- function bgSample(wx, wz) {
-  var qx = wx * BG_INV, qz = wz * BG_INV;
-  var i0 = Math.floor(qx), j0 = Math.floor(qz);
-  var fx = qx - i0, fz = qz - j0;
-  var a = bgAt(i0, j0), b = bgAt(i0 + 1, j0), c = bgAt(i0, j0 + 1), d = bgAt(i0 + 1, j0 + 1);
-  var ab = a + (b - a) * fx;
-  return ab + ((c + (d - c) * fx) - ab) * fz;
+  return idx;
  }
 
  var TS_UN = new Float64Array(TS_NEAR), TS_RN = new Float64Array(TS_NEAR),
@@ -1963,10 +1964,15 @@ W["elements/moon_ground.js"] = function (CC) {
     var d = GP.d;
     if (d > TS_FAR) continue;
     var near = d < 30, n = near ? TS_NEAR : TS_FARN;
-    var k = 0;
+    var k = 0, gwx = GP.wx, gwz = GP.wz;
     for (s = 0; s < n; s++) {
      u = near ? TS_UN[s] : TS_UF[s];
-     var rise = bgSample(GP.wx + sX * u, GP.wz + sZ * u) - u * ta;
+
+     var qx = (gwx + sX * u) * BG_INV, qz = (gwz + sZ * u) * BG_INV;
+     var i0 = Math.floor(qx), j0 = Math.floor(qz), fx = qx - i0, fz = qz - j0;
+     var ha = bgH[bgAt(i0, j0)], hb = bgH[bgAt(i0 + 1, j0)], hc = bgH[bgAt(i0, j0 + 1)], hd = bgH[bgAt(i0 + 1, j0 + 1)];
+     var hab = ha + (hb - ha) * fx;
+     var rise = (hab + ((hc + (hd - hc) * fx) - hab) * fz) - u * ta;
      if (rise <= 0) continue;
      var c = (rise < TS_SOFT ? rise / TS_SOFT : 1) * (near ? TS_RN[s] : TS_RF[s]);
      if (c > k) k = c;

@@ -920,11 +920,11 @@ var CC = (function () {
    * toward. The city's is on CC.Surf, which is the city's painter. A painter with NO table gets no
    * sky at all — that is the Moon, which has a black sky and gets regolith ambient instead. */
   var UK = [0.12, 0.3, 0.13, 0.3], NG = GLYPHS.length, THIN = new Uint8Array(NG), EM = new Uint8Array(PALETTE.length), SH = P.shadow;
-  var W0 = null, Z = new Float32Array(9), q = [0, 0, 0], r = [0, 0, 0], KS = ['ch', 'col', 'lum', 'kind', 'dist'], sp, tp, tq, AC;
-  /* Per-frame terms fld() reads, set once at the top of under(): the ambient, the sun on a figure,
+  var W0 = null, Z = new Float32Array(9), KS = ['ch', 'col', 'lum', 'kind', 'dist'], sp, tp, tq, AC, SPA = 0, SPB = 0;
+  /* Per-frame terms the cell's wash reads, set once at the top of under(): the ambient, the sun on a figure,
    * the sky and wall mass shares, and the haze target's fraction of the horizon colour. */
   var DY = 0, SN = 0, M0 = UK[0], M1 = UK[1], HT = 0.8, FE = FOG_END;
-  /* THE BARE SHARES, and the painter's swatch on a blank cell is what selects them (see fld). BW
+  /* THE BARE SHARES, and the painter's swatch on a blank cell is what selects them (see under). BW
    * and BF are a bare wall's and a bare floor's share of the ambient; the defaults are the hole
    * rule exactly, and a painter overrides them with a BARE = [wall, floor] export beside its
    * SKY_RGB. SL is slate, the other unlit swatch. */
@@ -1002,47 +1002,58 @@ var CC = (function () {
    * the horizon: 0.8 by day, 0.5 at night, because at night the horizon colour is the glow the signs
    * put in the air low down, and a far unlit tower walked 80% of the way to it printed as a crisp
    * periwinkle panel in the middle of the cyber street. */
-  function fld(c, L, kd, d, a, gc) {
-    var p = PALETTE[c], w = kd && d < SKY_D, k, v, m = a > 1 ? 1 : a > 0 ? a : 0,
-        l = L / 255 * (!w ? M0 : kd === 2 ? (THIN[gc] ? 0 : UK[2]) : EM[c] ? 0.18 : M1),
-        bare = c !== SH && c !== SL,
-        am = ((kd === 2 ? 0.2 * (0.6 + 0.4 * (d < FE ? d / FE : 1)) : 0.16) * DY + (kd === 3 ? 0.3 * SN : 0)) *
-             (gc ? (L < 96 ? L / 96 : 1) : kd === 2 ? (bare ? BF : 0.5) : kd === 1 && bare ? BW : 0.1);
-    for (k = 0; k < 3; k++) {
-      v = p[k] * l;
-      if (!w) v += Z[k + 6];
-      else v += Z[k + 3] * am, v += (Z[k + 3] * HT - v) * m * m;
-      q[k] = v;
-    }
-  }
-  /* Running-sum box passes, O(1) per cell whatever the width. hbox runs along each row (stride 3,
-   * three channels interleaved); vbox runs a whole ROW of column sums at once, so it walks memory
-   * in order too — a per-column vertical pass strides a row's width per step and measured a third
-   * slower on the whole field at 360 columns. */
+  /* THE CELL'S WASH IS WRITTEN OUT IN under() ITSELF, twice (the world under the cell, then the
+   * element over it), and not as the fld() helper it used to be. The helper wrote three numbers
+   * into a scratch array per call and read the palette as an array of arrays; at 320x98 it and the
+   * loop round it were a seventh of the whole frame (2.2 ms of 16.6, cyber night, with another
+   * 1.1 ms in the two box filters below). Inlined on scalars and a flat palette it is the SAME
+   * arithmetic in the SAME order — every expression below is the helper's, term for term, and the
+   * fixtures' UNDER lines are byte-identical — so what follows this comment in under() is still the
+   * rule set described above, just without the call. Two cells never needed the general form at
+   * all: open sky with nothing drawn in front of it is `row sky + its own glyph's mass` (and for a
+   * BLANK sky cell that is one value per row, computed once), which is most of the frame on the
+   * Moon and a third of it on the frontier. */
+  var PF = new Float64Array(PALETTE.length * 3);
+  for (var pi = 0; pi < PALETTE.length; pi++) { PF[pi * 3] = PALETTE[pi][0]; PF[pi * 3 + 1] = PALETTE[pi][1]; PF[pi * 3 + 2] = PALETTE[pi][2]; }
+  /* Running-sum box passes, O(1) per cell whatever the width. hbox runs along each row with the
+   * three interleaved channels carried as three sums in ONE walk (it used to walk each row three
+   * times, a channel at a time, at stride 3); vbox runs a whole ROW of column sums at once, so it
+   * walks memory in order too — a per-column vertical pass strides a row's width per step and
+   * measured a third slower on the whole field at 360 columns — and folds its add, its subtract
+   * and its store into one loop over the row rather than three.
+   *
+   * THE SUMS ARE EXACT, which is why the order they are taken in is free. The input is Float32 (the
+   * emitters' sp, or the previous pass's output), every non-zero value is a multiple of 2^-27 under
+   * 2^8, and a window holds at most 9 x 9 x 5 x 5 of them, so every partial sum is a multiple of
+   * 2^-27 under 2^19: 46 bits, inside a double's 53. Nothing is rounded until the store back to
+   * Float32, and that store is per pass exactly as it was. */
   function hbox(a, b, R, C, h) {
-    for (var y = 0; y < R; y++) for (var k = 0; k < 3; k++) {
-      var o = y * C * 3 + k, s = 0, x;
-      for (x = 0; x < h && x < C; x++) s += a[o + x * 3];
-      for (x = 0; x < C; x++) {
-        if (x + h < C) s += a[o + (x + h) * 3];
-        if (x > h) s -= a[o + (x - h - 1) * 3];
-        b[o + x * 3] = s;
+    var C3 = C * 3, h3 = h * 3, n0 = (h < C ? h : C) * 3, y, x, i, j, e, s0, s1, s2;
+    for (y = 0; y < R; y++) {
+      i = y * C3; s0 = 0; s1 = 0; s2 = 0;
+      for (j = i, e = i + n0; j < e; j += 3) { s0 += a[j]; s1 += a[j + 1]; s2 += a[j + 2]; }
+      for (x = 0; x < C; x++, i += 3) {
+        if (x + h < C) { j = i + h3; s0 += a[j]; s1 += a[j + 1]; s2 += a[j + 2]; }
+        if (x > h) { j = i - h3 - 3; s0 -= a[j]; s1 -= a[j + 1]; s2 -= a[j + 2]; }
+        b[i] = s0; b[i + 1] = s1; b[i + 2] = s2;
       }
     }
   }
   function vbox(a, b, R, C3, h) {
-    var ac = AC && AC.length === C3 ? AC.fill(0) : (AC = new Float64Array(C3)), y, x, o;
+    var ac = AC && AC.length === C3 ? AC.fill(0) : (AC = new Float64Array(C3)), y, x, o, oa, os, s;
     for (y = 0; y < h && y < R; y++) for (o = y * C3, x = 0; x < C3; x++) ac[x] += a[o + x];
     for (y = 0; y < R; y++) {
-      if (y + h < R) for (o = (y + h) * C3, x = 0; x < C3; x++) ac[x] += a[o + x];
-      if (y > h) for (o = (y - h - 1) * C3, x = 0; x < C3; x++) ac[x] -= a[o + x];
-      for (o = y * C3, x = 0; x < C3; x++) b[o + x] = ac[x];
+      o = y * C3; oa = y + h < R ? (y + h) * C3 : -1; os = y > h ? (y - h - 1) * C3 : -1;
+      if (oa >= 0 && os >= 0) for (x = 0; x < C3; x++) { s = ac[x] + a[oa + x]; s -= a[os + x]; ac[x] = s; b[o + x] = s; }
+      else if (oa >= 0) for (x = 0; x < C3; x++) { s = ac[x] + a[oa + x]; ac[x] = s; b[o + x] = s; }
+      else if (os >= 0) for (x = 0; x < C3; x++) { s = ac[x] - a[os + x]; ac[x] = s; b[o + x] = s; }
+      else for (x = 0; x < C3; x++) b[o + x] = ac[x];
     }
   }
   function under(f, cam) {
     var n = f.n, C = f.cols, R = f.rows, u = f.under || (f.under = new Uint8ClampedArray(n * 3)), G = +Compose.UNDER;
     if (!W0.t) tone(W0), W0.t = 1;
-    if (!sp || sp.length !== n * 3) sp = new Float32Array(n * 3), tp = new Float32Array(n * 3), tq = new Float32Array(n * 3);
+    if (!sp || sp.length !== n * 3) sp = new Float32Array(n * 3), tp = new Float32Array(n * 3), tq = new Float32Array(n * 3), SPB = 0;
     var Sf = CC.Surf, Wp = CC.SURFACES && CC.World && CC.SURFACES[CC.World.id], S = CC.Daylight && (Wp ? Wp.SKY_RGB : Sf && Sf.SKY_RGB);
     /* DY is the AMBIENT: skylight plus a third of the warm term, which is the low sun's bounce off
      * the ground and the facades — without it a dusk street was a black cut-out under a lit sky
@@ -1061,7 +1072,7 @@ var CC = (function () {
     M0 = UK[0] * (1 - 0.7 * sk); M1 = UK[1] * (1 - 0.4 * sk); HT = 0.5 + 0.3 * (DY < 1 ? DY : 1);
     /* fogStart may legitimately be 0, so it is tested for presence rather than truth; a ramp that
      * has collapsed (end at or before start, which a weather blend could reach) is a wall of haze
-     * at fogStart rather than a division by zero — the clamp in fld() swallowed the NaN that made
+     * at fogStart rather than a division by zero — the clamp on the depth share swallowed the NaN that made
      * before, by accident, and the water branch is the record of what accidents like that cost. */
     var f0 = Sf && Sf.fogStart >= 0 ? Sf.fogStart : FOG_START, fs = (Sf && Sf.fogEnd > 0 ? Sf.fogEnd : FOG_END) - f0, hz = cam && cam.horizon || R * 0.56;
     if (!(fs > 1e-3)) fs = 1e-3;
@@ -1072,14 +1083,36 @@ var CC = (function () {
      * and an orange lid on the frame. */
     for (k = 0; k < 6; k++) Z[k] = S ? S[k] + (S[k + 6] - S[k]) * P.sky : 0, S && (Z[k] += (S[k + 12] - Z[k]) * P.warm * (k < 3 ? 0.6 : 1));
     var Wk = W0.kind, Wc = W0.col, Wh = W0.ch, Wl = W0.lum, Wd = W0.dist, fk = f.kind, fc = f.col, fh = f.ch, fl = f.lum, fd = f.dist, e0 = -1, e1 = -1;
-    for (y = 0, i = 0; y < R; y++) {
+    /* The emitters' field is cleared over the rows last frame's emitters reached and written only
+     * where something emits. It was a store of three zeros on every cell of every frame; the passes
+     * below read it only inside the emitting slab, so a row that has never emitted is never read. */
+    if (SPB > SPA) sp.fill(0, SPA, SPB), SPB = 0;
+    var z3 = Z[3], z4 = Z[4], z5 = Z[5], zh3 = z3 * HT, zh4 = z4 * HT, zh5 = z5 * HT, uk2 = UK[2],
+        z6, z7, z8, b0, b1, b2, r0, r1, r2, q0, q1, q2, v0, v1, v2, p0, p1, p2, pc, m, l, am, hi;
+    for (y = 0, i = 0, o = 0; y < R; y++) {
       /* this row's sky: sqrt, so the horizon band is narrow and the zenith colour owns most of it */
       for (t = Math.sqrt(Math.max(0, Math.min(1, (hz - y) / hz))), k = 0; k < 3; k++) Z[k + 6] = Z[k + 3] + (Z[k] - Z[k + 3]) * t;
-      for (x = 0; x < C; x++, i++) {
-        o = i * 3;
-        var wk = Wk[i], kd = fk[i], c = fc[i], gc = fh[i], L = gc ? fl[i] : 0, d = fd[i], p = PALETTE[c], wd = Wd[i], a = (wd - f0) / fs;
-        fld(Wc[i], Wh[i] ? Wl[i] : 0, wk, wd, a, Wh[i]);
-        r[0] = q[0]; r[1] = q[1]; r[2] = q[2];
+      z6 = Z[6]; z7 = Z[7]; z8 = Z[8];
+      /* and what a BLANK open-sky cell of this row prints: the row's sky through the toe, nothing
+       * else. One value per row, where it was thirty flops per cell. */
+      b0 = z6 * z6 / (z6 + 8) * G; b0 = b0 < 255 ? b0 : 255;
+      b1 = z7 * z7 / (z7 + 8) * G; b1 = b1 < 255 ? b1 : 255;
+      b2 = z8 * z8 / (z8 + 8) * G; b2 = b2 < 255 ? b2 : 255;
+      for (x = 0; x < C; x++, i++, o += 3) {
+        var wk = Wk[i], kd = fk[i];
+        /* OPEN SKY WITH NOTHING IN FRONT OF IT. No opacity, no rim, no emitter, no cap (hk is zero
+         * without a world under the cell) and no regolith term (mf needs a kind): the general form
+         * below collapses to `mass + row sky`, toe, and the 255 ceiling. */
+        if (wk === 0 && kd === 0) {
+          if (Wh[i] === 0 || (l = Wl[i]) === 0) { u[o] = b0; u[o + 1] = b1; u[o + 2] = b2; continue; }
+          l = l / 255 * M0; pc = Wc[i] * 3;
+          v0 = PF[pc] * l + z6; v0 = v0 * v0 / (v0 + 8) * G; u[o] = v0 < 255 ? v0 : 255;
+          v1 = PF[pc + 1] * l + z7; v1 = v1 * v1 / (v1 + 8) * G; u[o + 1] = v1 < 255 ? v1 : 255;
+          v2 = PF[pc + 2] * l + z8; v2 = v2 * v2 / (v2 + 8) * G; u[o + 2] = v2 < 255 ? v2 : 255;
+          continue;
+        }
+        var c = fc[i], gc = fh[i], L = gc ? fl[i] : 0, d = fd[i], wd = Wd[i];
+        pc = c * 3; p0 = PF[pc]; p1 = PF[pc + 1]; p2 = PF[pc + 2];
         /* An element: dense ink hides the world and hairlines do not, so rain over a wall keeps the
          * wall. Against open sky it IS the sky's silhouette. The visor (HUD, dist < 0.1) is a stencil
          * on the glass and gets nothing of the world — not a wash, not a spill — only its own flat paint.
@@ -1115,11 +1148,45 @@ var CC = (function () {
          * (0.02999) carrying the hue of the letter they bend. Keyed on `gc` alone, one such drop on
          * the frontier (seed 11, cell 37,75) printed a full slate block above the E of MOVE. */
         if (kd === 3 && d < 0.1) {
-          for (t = gc && d < 0.025 ? G * Compose.HUD * 200 / Math.max(p[0], p[1], p[2]) : 0, k = 0; k < 3; k++) u[o + k] = p[k] * t, sp[o + k] = 0;
+          t = gc && d < 0.025 ? G * Compose.HUD * 200 / Math.max(p0, p1, p2) : 0;
+          u[o] = p0 * t; u[o + 1] = p1 * t; u[o + 2] = p2 * t;
           continue;
         }
+        /* THE WORLD UNDER THE CELL, into r: its mass, then the row's sky (a backdrop) or the
+         * ambient and the haze (a thing in the air). Read from the snapshot taken before any
+         * element drew. */
+        var cw = Wc[i], gw = Wh[i], Lw = gw ? Wl[i] : 0;
+        pc = cw * 3;
+        if (!(wk && wd < SKY_D)) {
+          l = Lw / 255 * M0;
+          r0 = PF[pc] * l + z6; r1 = PF[pc + 1] * l + z7; r2 = PF[pc + 2] * l + z8;
+        } else {
+          m = (wd - f0) / fs; m = m > 1 ? 1 : m > 0 ? m : 0;
+          l = Lw / 255 * (wk === 2 ? (THIN[gw] ? 0 : uk2) : EM[cw] ? 0.18 : M1);
+          hi = cw !== SH && cw !== SL;
+          am = ((wk === 2 ? 0.2 * (0.6 + 0.4 * (wd < FE ? wd / FE : 1)) : 0.16) * DY + (wk === 3 ? 0.3 * SN : 0)) *
+               (gw ? (Lw < 96 ? Lw / 96 : 1) : wk === 2 ? (hi ? BF : 0.5) : wk === 1 && hi ? BW : 0.1);
+          r0 = PF[pc] * l; r0 += z3 * am; r0 += (zh3 - r0) * m * m;
+          r1 = PF[pc + 1] * l; r1 += z4 * am; r1 += (zh4 - r1) * m * m;
+          r2 = PF[pc + 2] * l; r2 += z5 * am; r2 += (zh5 - r2) * m * m;
+        }
         var op = kd === 3 && d < wd ? (c === SH || !wk ? 1 : (THIN[gc] ? 0.25 : 0.75) * (L < 24 ? L / 24 : 1)) : 0;
-        if (op) fld(c, L, wk && 3, d, (d - f0) / fs, gc);
+        /* AND THE ELEMENT OVER IT, into q, the same wash for a figure (kind 3) or — over open sky,
+         * where there is no world to stand in — for a backdrop. */
+        if (op) {
+          if (!(wk && d < SKY_D)) {
+            l = L / 255 * M0;
+            q0 = p0 * l + z6; q1 = p1 * l + z7; q2 = p2 * l + z8;
+          } else {
+            m = (d - f0) / fs; m = m > 1 ? 1 : m > 0 ? m : 0;
+            l = L / 255 * (EM[c] ? 0.18 : M1);
+            am = (0.16 * DY + 0.3 * SN) * (gc ? (L < 96 ? L / 96 : 1) : 0.1);
+            q0 = p0 * l; q0 += z3 * am; q0 += (zh3 - q0) * m * m;
+            q1 = p1 * l; q1 += z4 * am; q1 += (zh4 - q1) * m * m;
+            q2 = p2 * l; q2 += z5 * am; q2 += (zh5 - q2) * m * m;
+          }
+          v0 = r0 + (q0 - r0) * op; v1 = r1 + (q1 - r1) * op; v2 = r2 + (q2 - r2) * op;
+        } else { v0 = r0; v1 = r1; v2 = r2; }
         /* AN EMITTER SPILLS ONLY ONTO SOMETHING. The test is the world under the cell: a sign over a
          * wall lights the wall, but an amber cloud-bar dash over open night sky (west, seed 7) has
          * nothing within a hundred metres to light, and it was printing hard-edged horizontal slabs
@@ -1144,10 +1211,9 @@ var CC = (function () {
          * every blank cell of every unlit rock face at one identical grey, a slab of cardboard. */
         var hk = wk && L ? (EM[c] ? 1.7 : 1.25) * L / 255 : 0;
         var mf = sun && kd ? sun * (kd === 2 ? (0.18 + 0.16 * L / 255) * (wd < FE ? (t = wd / FE, 1 - 0.85 * t * t) : 0.15) : 0.43 * L / 255) : 0;
-        for (k = 0; k < 3; k++) {
-          v = r[k] + (op ? (q[k] - r[k]) * op : 0);
-          if (rim) v = Math.max(v, Z[k + 6] * 0.9);
-          if (mf) v += (150 + 4 * (k >> 1) + 2 * (k & 1)) * mf;
+        if (rim) { v0 = Math.max(v0, z6 * 0.9); v1 = Math.max(v1, z7 * 0.9); v2 = Math.max(v2, z8 * 0.9); }
+        if (mf) { v0 += 150 * mf; v1 += 152 * mf; v2 += 154 * mf; }
+        {
           /* THE TOE, v^2/(v+8): under ~8 the wash bends toward zero, above ~40 it is nearly linear.
            * A dim slate wall at night is UNLIT concrete and the doctrine is that it prints black;
            * without the toe every such cell carried a value of 3-6, under the visible threshold
@@ -1165,10 +1231,15 @@ var CC = (function () {
            * against 0.24% with the field off, and at 1.7 it is 0.29%. And the SKY is never capped:
            * a backdrop cell's wash is the sky itself, and capping it under every bright dash
            * printed the frontier's noon sky as a field of dark squares where the dashes are. */
-          v = v * v / (v + 8) * G; t = 255 - p[k] * hk;
-          u[o + k] = v < t ? v : t; sp[o + k] = p[k] * e;
+          v0 = v0 * v0 / (v0 + 8) * G; t = 255 - p0 * hk; u[o] = v0 < t ? v0 : t;
+          v1 = v1 * v1 / (v1 + 8) * G; t = 255 - p1 * hk; u[o + 1] = v1 < t ? v1 : t;
+          v2 = v2 * v2 / (v2 + 8) * G; t = 255 - p2 * hk; u[o + 2] = v2 < t ? v2 : t;
         }
-        if (e > 0) { if (e0 < 0) e0 = y; e1 = y; }
+        if (e > 0) {
+          sp[o] = p0 * e; sp[o + 1] = p1 * e; sp[o + 2] = p2 * e;
+          if (e0 < 0) e0 = y;
+          e1 = y;
+        }
       }
     }
     /* SPILL: a TENT, built as two box passes per axis, so it stays O(1) per cell whatever its size.
@@ -1193,7 +1264,7 @@ var CC = (function () {
      * filters of zeros: profiled at 400x120, cyber night, the passes were a tenth of the frame's
      * CPU and the stage cost 4.5 ms against 0.24 with the field off. e0..e1 are the first and last
      * rows that emitted. The pool's support is exactly that band grown by the two vertical radii,
-     * and sp is zero outside it (every cell writes its sp above, emitting or not), so the passes
+     * and sp is zero outside it (it is cleared each frame and written only where a cell emits), so the passes
      * run on that slab as if it were the whole grid — a box truncated at the slab's edge sums the
      * same zeros the full grid would have — and every cell outside it is left alone, which is what
      * the sweep's threshold did to it anyway. No emitter, no passes at all. The result is the same
@@ -1202,9 +1273,10 @@ var CC = (function () {
      * 400x120: cyber night 4.34 -> 4.36 ms, unchanged, because its signs reach nearly every row;
      * west noon 3.86 -> 3.62; Edo dusk 3.86 -> 3.68. What it removes outright is the pathology —
      * a frame with nothing lit paying for four filters of nothing. */
+    if (e0 >= 0) SPA = e0 * C * 3, SPB = (e1 + 1) * C * 3;
     if (S && e0 >= 0) {
       var Dn = f.D || 1, C3 = C * 3, h1 = Math.floor(2 * Dn), h2 = Math.ceil(2 * Dn), v1 = Math.floor(Dn), v2 = Math.ceil(Dn),
-          A = 1.2 / ((2 * h1 + 1) * (2 * h2 + 1) * (2 * v1 + 1) * (2 * v2 + 1)), pc,
+          A = 1.2 / ((2 * h1 + 1) * (2 * h2 + 1) * (2 * v1 + 1) * (2 * v2 + 1)),
           y0 = e0 - v1 - v2 > 0 ? e0 - v1 - v2 : 0, y1 = e1 + v1 + v2 < R - 1 ? e1 + v1 + v2 : R - 1,
           Rb = y1 - y0 + 1, a0 = y0 * C3, a1 = (y1 + 1) * C3,
           bs = sp.subarray(a0, a1), bp = tp.subarray(a0, a1), bq = tq.subarray(a0, a1);
@@ -1214,10 +1286,25 @@ var CC = (function () {
        * so a pool's faint skirt dies to black instead of greying the negative space round it. An
        * emitter's own cell takes the pool at (1 - its emission): the sign is lit from inside, the
        * wall beside it from the sign. The headroom cap again last, over the sum. */
-      for (i = y0 * C, j = a0; i < (y1 + 1) * C; i++, j += 3) if (tq[j] + tq[j + 1] + tq[j + 2] > 0.02 / A && !(fk[i] === 3 && fd[i] < 0.1)) {
-        p = PALETTE[fc[i]]; b = Wk[i] && fh[i] ? (EM[fc[i]] ? 1.7 : 1.25) * fl[i] / 255 : 0;
-        for (k = 0; k < 3; k++) if ((t = tq[j + k] * A) > 0.02) {
-          pc = p[k]; v = 1 - sp[j + k] / (pc + 1); v *= v * t; v = 72 * v / (v + 72);
+      /* A cell that emits nothing takes the pool whole: (1 - 0)^2 x t is t to the bit, so the
+       * division is only paid by the emitters themselves, which are a few cells in a hundred. */
+      /* AND A POOL TOO FAINT TO MOVE A BYTE IS NOT SWEPT AT ALL. The field is 8-bit: what is added
+       * here lands on a whole number already in u, so an addition under half a level rounds straight
+       * back to it (and the cap cannot take it lower — the mass loop above capped this same cell
+       * with this same ceiling). The addition is v^2/(v+8) x G with v = 72p/(p+72), rising in the
+       * pool p, so "under half a level" is "p under ps", ps being where it reaches 0.5: 2.34 at full
+       * strength. The old cut was 0.02, which swept every cell a sign's skirt so much as touched —
+       * most of a night frame — through two divisions a channel to write back the number it read.
+       * Taken a thousandth early, so it is strictly inside the half level whatever the rounding. */
+      var vs = (0.5 + Math.sqrt(0.25 + 16 * G)) / (2 * G), ps = 72 * vs / (72 - vs) * 0.999;
+      if (!(ps > 0.02)) ps = 0.02;
+      var thr = ps / A, se;
+      for (i = y0 * C, j = a0; i < (y1 + 1) * C; i++, j += 3) if (tq[j] + tq[j + 1] + tq[j + 2] > thr && !(fk[i] === 3 && fd[i] < 0.1)) {
+        o = fc[i] * 3; b = Wk[i] && fh[i] ? (EM[fc[i]] ? 1.7 : 1.25) * fl[i] / 255 : 0;
+        for (k = 0; k < 3; k++) if ((t = tq[j + k] * A) > ps) {
+          pc = PF[o + k]; se = sp[j + k];
+          if (se === 0) v = t; else { v = 1 - se / (pc + 1); v *= v * t; }
+          v = 72 * v / (v + 72);
           v = u[j + k] + v * v / (v + 8) * G; t = 255 - pc * b;
           u[j + k] = v < t ? v : t;
         }

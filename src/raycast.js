@@ -136,6 +136,12 @@
    * The kerb is also pulled CC.PAVE in off the building line: city.js has the facades abutting the
    * carriageway, and a kerb painted hard against a wall reads as a skirting board, not a street. */
   var swapFloor = 0;
+  /* THE THREE PAINTERS, RESOLVED ONCE PER FRAME. CC.Surf's facade/floorTex/sky each open with
+   * `if (alt) return alt.fn(...)`, which is right for every other caller and is one more call per
+   * CELL for this one — and in three worlds of four that hop is all the wrapper does. render()
+   * takes the live world's own functions straight off its painter (or the city's off CC.Surf)
+   * after beginFrame has bound the world, so the per-cell call lands where the work is. */
+  var pFacade = null, pFloor = null, pSky = null;
   /* Latched across frames on purpose. A bare afx>afz comparison flips the ENTIRE floor texture
    * space in one 16 ms frame the moment the heading crosses 45 deg inside an intersection —
    * measured at +123% floor luminance and +18.9% of the whole frame on seed 1 frame 2176. The
@@ -253,7 +259,18 @@
   /* ---- floor by inverse projection ----------------------------------------------------------
    * Every floor row gets its OWN distance. Painting a span of rows from one marched sample would
    * stretch metres of tarmac across rows that are tens of metres apart in world space. */
-  function floorRow(frame, i, r, rowC, ox, oz, dx, dz, len, horizon, scale, eyeY, t) {
+  /* THE COLUMN'S OWN NUMBERS LIVE IN A TYPED SCRATCH, NOT IN THE ARGUMENT LIST. This function is
+   * called once per floor cell — about twelve thousand times a frame — and it used to be handed
+   * nine doubles each time (the ray's origin and direction, the projection, the clock), every one
+   * of them constant for the whole column or the whole frame. A double crossing a call that the
+   * engine has not inlined is boxed on the heap, so those nine arguments were 1.3 MB of garbage a
+   * frame, a fifth of everything the frame path allocated (sampled with every scavenged object
+   * counted, 320x98, cyber noon). render() writes FR once per column and floorRow reads it back
+   * unboxed; the arithmetic below is the same, term for term. fT is the clock, held as it arrived. */
+  var FR = new Float64Array(8), fT = 0;     // ox oz dx dz len horizon scale eyeY
+  function floorRow(frame, i, r) {
+    var ox = FR[0], oz = FR[1], dx = FR[2], dz = FR[3], len = FR[4], horizon = FR[5], scale = FR[6], eyeY = FR[7],
+        t = fT, rowC = r + 0.5;
     var Surf = CC.Surf, den = rowC - horizon;
     /* The row the horizon line falls on looks at tarmac an unbounded distance away. Black, but a
      * large FINITE depth rather than Infinity — Infinity is reserved for sky, and an element that
@@ -261,7 +278,7 @@
     if (den < 1e-3) { poke(frame, i, 0, P.shadow, 0, 1e6, 2); mirA[r] = 0; return; }
     var w = eyeY * scale / den, d = w * len;
     var px = ox + dx * w, pz = oz + dz * w;
-    var o = swapFloor ? Surf.floorTex(pz, px, d * dK, t) : Surf.floorTex(px, pz, d * dK, t);
+    var o = swapFloor ? pFloor(pz, px, d * dK, t) : pFloor(px, pz, d * dK, t);
     poke(frame, i, o.ch, o.col, Surf.fog(o.lum, d), d, 2);
     /* Parked for the reflect pass at the end of the column. It cannot run here: the wall this
      * cell is going to mirror has not been painted yet. */
@@ -416,6 +433,13 @@
      * beginFrame also syncs surfaces.js's once-per-frame weather cache, which every per-cell call
      * below reads, so it has to happen before the first of them. */
     var FAR = Surf.beginFrame ? Surf.beginFrame(t) : Surf.FOG_END;
+    var live = Surf.beginFrame ? Wp : null;          // a painter is only bound once beginFrame ran
+    pFacade = live ? live.facade : Surf.facade; pFloor = live ? live.floorTex : Surf.floorTex;
+    pSky = live ? live.sky : Surf.sky;
+    /* The block of the map the ray is in, held while it stays there: a height used to be a call
+     * into city.js per cell stepped (two floors, a memo compare, an index), and an open world
+     * steps a great many cells — the Moon's plain marches every column to the fog's end. */
+    var chunkOf = city && city.chunk ? city.chunk : null, ckx = 0x7fffffff, ckz = 0x7fffffff, ckh = null;
 
     scratch(rows);
     configureFor(city, ox, oz, fwx, fwz, horizon, rows, scale, cols);
@@ -440,6 +464,7 @@
      * the same index and prints one duplicated column of sky wherever the bearing crosses zero —
      * and with the bearing now centred on the view axis, that crossing is on screen. */
     var skyK = cols / 1.25;                      // index units per radian; one column at fov 1.25
+    FR[0] = ox; FR[1] = oz; FR[5] = horizon; FR[6] = scale; FR[7] = eyeY; fT = t;   // floorRow's frame terms
 
     for (var x = 0; x < cols; x++) {
       var sp = (2 * (x + 0.5) / cols - 1) * halfPlane;
@@ -449,6 +474,7 @@
       var dx = fwx + rgx * sp, dz = fwz + rgz * sp;
       var len = Math.sqrt(1 + sp * sp);                // w * len == radial distance
       var wFar = FAR / len;
+      FR[2] = dx; FR[3] = dz; FR[4] = len;             // ...and its column terms
 
       var cx = Math.floor(ox), cz = Math.floor(oz);
       var sX = dx > 0 ? 1 : -1, sZ = dz > 0 ? 1 : -1;
@@ -467,7 +493,11 @@
         else         { w = mZ; mZ += adz; cz += sZ; faceX = 0; }
         if (w > wFar) break;
 
-        var h = city ? city.height(cx, cz) : 0;
+        var h;
+        if (chunkOf) {
+          if ((cx >> 4) !== ckx || (cz >> 4) !== ckz) { ckx = cx >> 4; ckz = cz >> 4; ckh = chunkOf(ckx, ckz).h; }
+          h = ckh[((cz & 15) << 4) | (cx & 15)];
+        } else h = city ? city.height(cx, cz) : 0;
         if (h <= 0) continue;
 
         var topRow = horizon - (h - eyeY) * scale / w;
@@ -489,12 +519,12 @@
           var rowC = r + 0.5, i = r * cols + x;
           if (rowC > grF) {
             /* Below the wall's base: street in FRONT of the building, at its own distance. */
-            floorRow(frame, i, r, rowC, ox, oz, dx, dz, len, horizon, scale, eyeY, t);
+            floorRow(frame, i, r);
             continue;
           }
           mirA[r] = 0;                    // wall, not water: nothing here reflects anything
           var v = eyeY + (horizon - rowC) * w / scale;
-          var o = Surf.facade(u, v, sc, dist * dK, t);
+          var o = pFacade(u, v, sc, dist * dK, t);
           var ch = o.ch, cl = o.col, lm = o.lum, sg;
           if (sign && (sg = signPixel(rec, u, v, faceX, t))) { ch = sg.ch; cl = sg.col; lm = sg.lum; }
           poke(frame, i, ch, cl, Surf.fog(lm, dist), dist, 1);
@@ -514,9 +544,9 @@
       for (var q = sil - 1; q >= 0; q--) {
         var j = q * cols + x, qc = q + 0.5;
         if (qc > horizon) {
-          floorRow(frame, j, q, qc, ox, oz, dx, dz, len, horizon, scale, eyeY, t);
+          floorRow(frame, j, q);
         } else {
-          var s = Surf.sky(skyX, q, t);
+          var s = pSky(skyX, q, t);
           poke(frame, j, s.ch, s.col, s.lum, Infinity, 0);
         }
       }

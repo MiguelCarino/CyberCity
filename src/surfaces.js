@@ -535,6 +535,26 @@
     return h < 0.12 ? 0.30 : 0.74 + h * 0.52;
   }
 
+  /* ---- WHAT A BAY KNOWS ABOUT ITSELF, REMEMBERED WHILE THE CASTER IS STILL IN IT ---------------
+   * Every hash in facade() is keyed on the bay and the building, never on the cell — that is the
+   * rule in the header, and it is what keeps a wall from re-rolling as you walk. It also means the
+   * function was asking the same questions over and over: the caster paints a wall one column at
+   * a time, bottom to top, and a bay is four rows tall at a hundred metres and forty at ten, so
+   * "is this bay lit, which column and storey is it in, is it one of the dark blocks, how far
+   * does its LOD boundary sit" were being hashed afresh for every one of those rows. Profiled at
+   * 320x98, a third of all hash2 time in a city frame was this function, most of it re-deriving
+   * a bay it had answered the row before — and each answer is a double returned across a call the
+   * engine does not inline, so it was also the largest single source of garbage in the frame.
+   *
+   * BK holds the answers for ONE bay: the five every cell above the shop line needs, filled when
+   * the bay changes, and the lit-window group and the mullion's own roll, filled the first time a
+   * cell of the bay asks. The key is everything those hashes take — bay column, bay storey,
+   * building seed — so a hit is the same arguments and therefore the same numbers to the bit. The
+   * downpipe's pair (keyed on the building alone) and the rain streak's roll (on a 32 cm slice of
+   * wall) have a key each for the same reason. Nothing about WHICH branch a cell takes moved. */
+  var BK = new Float64Array(12), LK = new Float64Array(2), bkU = NaN, bkV = NaN, bkS = NaN, bkLitOK = 0;
+  var dpS = NaN, stU = NaN, stS = NaN;
+
   function facade(u, v, cell, dist, t) {
     if (alt) return alt.facade(u, v, cell, dist, t);
     if (v < 0) v = 0;
@@ -555,13 +575,22 @@
 
     var wu = Math.floor(u / st.pu), wv = Math.floor(v / st.pv);
     var fu = u / st.pu - wu, fv = v / st.pv - wv;
+    if (wu !== bkU || wv !== bkV || sd !== bkS) {
+      bkU = wu; bkV = wv; bkS = sd; bkLitOK = 0;
+      BK[0] = hash2(wu, wv, sd ^ 0x9C);               // the LOD boundary's per-bay jitter
+      BK[1] = hash2(wu >> 1, wv >> 1, sd ^ 0x1F35);   // dark block
+      BK[2] = hash2(wu, 0, sd ^ 0x71);                // lit clustering: this bay column...
+      BK[3] = hash2(0, wv, sd ^ 0x37);                // ...and this storey
+      BK[4] = hash2(wu, wv, sd);                      // lit
+      BK[10] = NaN;                                   // the mullion's roll: not asked yet
+    }
 
     /* At 40 m one character spans several metres of wall, so per-pane hashing would alias into
      * static. Coarsen the lattice with distance instead: shifted bay indices are stable, so the
      * pattern locks to the building rather than crawling as `dist` changes.
      * The switch distance is jittered PER BAY so the boundary dissolves bay by bay instead of
      * sweeping the wall as one hard line you can watch travelling towards you. */
-    var lj = dist + (hash2(wu, wv, sd ^ 0x9C) - 0.5) * 7;
+    var lj = dist + (BK[0] - 0.5) * 7;
     var lod = lj < 13 ? 2 : (lj < 34 ? 1 : 0);
     /* CONTENT indices never coarsen. They used to: `bu = lod===0 ? wu>>1 : wu` fed the lit test
      * and the hue picks, so crossing the 34 m LOD boundary re-rolled WHICH windows were lit and
@@ -613,15 +642,19 @@
      * feature of the building rather than something that crawls across it, and it fades in and out
      * with the rain instead of switching. */
     var streak = 0;
-    if (lod > 0 && wRain > 0.15 &&
-        hash2(Math.floor(u * 3.1), 0, sd ^ 0x7C1) < 0.30 * clamp(wRain, 0, 1.3)) streak = 1;
+    if (lod > 0 && wRain > 0.15) {
+      var su = Math.floor(u * 3.1);
+      if (su !== stU || sd !== stS) { stU = su; stS = sd; BK[11] = hash2(su, 0, sd ^ 0x7C1); }
+      if (BK[11] < 0.30 * clamp(wRain, 0, 1.3)) streak = 1;
+    }
 
     /* Rainwater downpipe, on a third of buildings. It runs the full height inside a bay joint, so
      * it lands on mullion cells rather than on glass and costs the wall almost nothing it was
      * using. It is one of only two unbroken verticals a facade has — the corner rib is the other —
      * and a wall with no vertical at all reads as a lattice instead of as a building. */
-    if (lod > 0 && hash2(sd, 17, 0x3D1) < 0.26 &&
-        (((bu % 3) + 3) % 3) === ((hash2(sd, 18, 0x3D1) * 3) | 0) && fu < 0.085) {
+    if (sd !== dpS) { dpS = sd; BK[8] = hash2(sd, 17, 0x3D1); BK[9] = hash2(sd, 18, 0x3D1); }
+    if (lod > 0 && BK[8] < 0.26 &&
+        (((bu % 3) + 3) % 3) === ((BK[9] * 3) | 0) && fu < 0.085) {
       var dg = hash2(0, Math.floor(v * 1.6), sd ^ 0x3D2);
       return fset(dg < 0.13 ? G_O : G_PIPE, P.slate, 13 + dg * 20);   // brackets every metre or so
     }
@@ -633,7 +666,7 @@
      * blocks, which on a wall seven metres away is a twenty-by-twenty pure-black rectangle with
      * hard edges — not mass, a hole cut in the building. Halving the horizontal grain and cutting
      * the rate keeps the derelict floors while letting the wall stay a wall up close. */
-    if (hash2(wu >> 1, wv >> 1, sd ^ 0x1F35) < 0.18) {
+    if (BK[1] < 0.18) {
       return fset(0, P.shadow, 0);
     }
 
@@ -658,16 +691,23 @@
     /* Lit windows must CLUSTER, not speckle. Biasing the threshold by a per-column and a
      * per-storey hash (both mean 1.0, so the cell's litRate still holds on average) gives
      * lit stacks and lit floors — the massed slabs the references are made of. */
-    var pcol = 0.35 + 1.30 * hash2(bu, 0, sd ^ 0x71);
-    var prow = 0.45 + 1.10 * hash2(0, bv, sd ^ 0x37);
-    var lit = hash2(bu, bv, sd) < litOf(cell) * pcol * prow;
+    var pcol = 0.35 + 1.30 * BK[2];
+    var prow = 0.45 + 1.10 * BK[3];
+    var lit = BK[4] < litOf(cell) * pcol * prow;
     var hue = P.slate, base = 0;
 
     var isAcc = 0, curtain = 0, occupied = 0, ws = 0;
     if (lit) {
+      /* The lit window's own rolls, once per bay: tenant, the two brightness terms, whether its
+       * tube is failing, and what state the window is in. */
+      if (!bkLitOK) {
+        bkLitOK = 1;
+        BK[5] = hash2(bu, bv, sd ^ 0x4D); BK[6] = hash2(0, bv, sd ^ 0x5); BK[7] = hash2(bu, bv, sd ^ 0x9E);
+        LK[0] = hash2(bu, bv, sd ^ 0x5BD1); LK[1] = hash2(bu, bv, sd ^ 0x6C21);
+      }
       /* Most windows take the building's DISTRICT hue; a tenant here and there breaks it.
        * Colour massing per building is why the references never look like confetti. */
-      if (hash2(bu, bv, sd ^ 0x4D) < 0.62) {
+      if (BK[5] < 0.62) {
         hue = hueOf(cell, sd);
       } else {
         var hr = hash2(bu >> 1, bv, sd ^ 0x2B1D);
@@ -692,7 +732,7 @@
       }
       /* Brightness is shared along a floor, then jittered per bay — an office lit by one
        * ceiling grid does not vary window to window as much as floor to floor. */
-      base = 172 + hash2(0, bv, sd ^ 0x5) * 56 + hash2(bu, bv, sd ^ 0x9E) * 28;
+      base = 172 + BK[6] * 56 + BK[7] * 28;
       /* Upper storeys sit further from the street's own light and read as further back;
        * without this a 60 m tower is a flat wall of equal-brightness cells. */
       base *= 1 - clamp(v / 190, 0, 0.24);
@@ -703,7 +743,7 @@
       /* A few tubes are failing. Every window gets its OWN phase: keying the blink on a global
        * time bucket made every failing tube in the city blink in lockstep, which is not a city,
        * it is a strobe. 1.9 Hz base rate, and it stops entirely under reduced motion. */
-      if (lod > 0 && !CC.reducedMotion && hash2(bu, bv, sd ^ 0x5BD1) < 0.055) {
+      if (lod > 0 && !CC.reducedMotion && LK[0] < 0.055) {
         var tk = Math.floor(t * 1.9 + hash2(bu, bv, sd ^ 0x5BE2) * 40);
         if (hash2(bu ^ tk, bv, sd ^ 0x77) < 0.34) base *= 0.22;
       }
@@ -718,7 +758,7 @@
        *   occupied   somebody standing in the glass. Drawn as an ABSENCE in the pane below, which
        *              is the only way a silhouette can be drawn and also the cheapest.
        *   dead       handled in the unlit branch; a window with the glass gone. */
-      ws = hash2(bu, bv, sd ^ 0x6C21);
+      ws = LK[1];
       if (ws < 0.15) {
         curtain = 1;
         base *= 0.64;
@@ -768,7 +808,9 @@
        * Anyone who wants it visible again has to buy it from the muddy band and say so. */
       var onU = fu < st.mu * 0.45 || fu > 1 - st.mu * 0.45;
       var onV = fv < st.sill * 0.40 || fv > 1 - (1 - st.head) * 0.40;
-      var ml = (lod === 2 ? 62 : 48) + hash2(wu, wv + 9973, sd) * 26;
+      var mh = BK[10];
+      if (mh !== mh) mh = BK[10] = hash2(wu, wv + 9973, sd);
+      var ml = (lod === 2 ? 62 : 48) + mh * 26;
       /* The mullion picks up a little of its window's colour: that spill is what turns a grid
        * of bright dots into a lit slab. */
       if (lit) return fset(onV ? G_DASH : G_PIPE, hue, ml + base * 0.16);
@@ -2698,6 +2740,7 @@
     fogStart = (alt && alt.fogStart !== undefined) ? alt.fogStart : FOG_START;
     fogEnd = ((alt && alt.fogEnd !== undefined) ? alt.fogEnd : FOG_END) * (1 - 0.26 * k);
     fogSpan = fogEnd - fogStart;
+    fogD = NaN;                       // fog()'s memo was computed on the old ramp
     /* 1.5 is a NIGHT number — fog()'s own comment says "gentle near, hard crush past ~55 m", which
      * buys the black the print wants out of a canyon lit only at its near end — and a daylight
      * frame does pay for it. THE ARITHMETIC, because the version of this comment that shipped got
@@ -2740,14 +2783,26 @@
     hazeFloor = (D && !(alt && alt.airless)) ? D.P.sky * (0.30 + 0.55 * wFogP) * 46 : 0;
   }
   var fogStart = FOG_START, fogPow = 1.5, hazeFloor = 0;
+  /* THE RAMP IS REMEMBERED FOR THE LAST DISTANCE ASKED ABOUT, because the callers ask in runs: the
+   * caster fogs every row of a wall hit at one distance, a dust grain veils a streak of cells at
+   * one distance, a post is one distance top to bottom. Only the city's exponent is a sqrt; the
+   * other three worlds go through Math.pow, and on the frontier that one call was 8% of a noon
+   * frame at 320 columns (four fifths of it under the dust veil). Same distance, same ramp, to the
+   * bit — the memo holds the value the line below would have computed, and refog() drops it
+   * whenever any of the three numbers it was computed from can have moved. */
+  var fogD = NaN, fogK = 0;
   function fog(lum, dist) {
     if (!(dist === dist) || dist === Infinity) return lum;   // sky (Infinity) and NaN pass through
     if (dist <= fogStart) return lum;
     if (dist >= fogEnd) return 0;
-    var k = 1 - (dist - fogStart) / fogSpan;
-    /* pow 1.5 in the city: gentle near, hard crush past ~55 m. The frontier asks for 1.25, where
-     * the far end of the ramp is the whole reason it is long. */
-    k = fogPow === 1.5 ? k * Math.sqrt(k) : Math.pow(k, fogPow);
+    var k = fogK;
+    if (dist !== fogD) {
+      k = 1 - (dist - fogStart) / fogSpan;
+      /* pow 1.5 in the city: gentle near, hard crush past ~55 m. The frontier asks for 1.25, where
+       * the far end of the ramp is the whole reason it is long. */
+      k = fogPow === 1.5 ? k * Math.sqrt(k) : Math.pow(k, fogPow);
+      fogD = dist; fogK = k;
+    }
     var v = lum * k;
     /* The haze floor is applied to what the distance TOOK, so a near cell is untouched and a far
      * one is lifted by the light in the air between. Zero at night, which is the doctrine intact. */
@@ -2786,7 +2841,12 @@
   var alt = null;
   if (!CC.SURFACES) CC.SURFACES = {};
   function resolveWorld() {
-    alt = (CC.World && CC.SURFACES[CC.World.id]) || null;
+    var a = (CC.World && CC.SURFACES[CC.World.id]) || null;
+    /* A DIFFERENT PAINTER IS A DIFFERENT RAMP, HOUR AND WEATHER, whatever the clock says. dayAt()
+     * and weatherAt() cache on `t`, and a rebuild restarts t — so a world reached at the same t the
+     * last one was left at (two world keys inside two ticks) drew its first frame through the
+     * previous world's fog range and exponent. Dropping both keys here costs one refog. */
+    if (a !== alt) { alt = a; dT = wT = 1 / 0; }
   }
 
   function beginFrame(t) {

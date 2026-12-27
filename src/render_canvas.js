@@ -20,6 +20,12 @@
  * glyph composite with the underlay op skipped altogether — the same frame, op for op, minus one
  * drawImage. It is not the pre-HD print: the pixel path and the reference-cell bloom radii below are
  * independent of the field and stay on.
+ *
+ * AND THE SAME THREE LAYERS HAVE A SECOND PRINTER, on the GPU (see THE GPU PRINT below). Where a
+ * hardware WebGL2 context is to be had, the frame goes to glass as two small textures and seven
+ * draw calls on a canvas laid over the page's own, and nothing in the 2D pipeline runs at all.
+ * Where there is not — software GL, no WebGL2, a lost context, the DOM shim, `?gl=0` in the URL —
+ * everything below this line is the print, exactly as it was.
  */
 (function (CC) {
   'use strict';
@@ -47,6 +53,11 @@
   var scene = null, sctx = null;              // glyph pass lands here, bloom reads it
   var b2 = null, b4 = null, b8 = null;        // 1/2, 1/4, 1/8 downsample chain
   var atlas = null, actx = null;
+  /* The atlas's ink, read back ONCE per atlas: palette row 0's alpha, which both the pixel path and
+   * the GPU print bake their coverage from. It used to be read inside pxReady() on every relayout,
+   * and a second getImageData on one canvas is what Chromium answers with its "multiple readback
+   * operations" console warning — on a page whose claim is a quiet console. */
+  var aCov = null;
   /* The underpainting buffer: ONE PIXEL PER CELL, scaled up unsmoothed so it stays on the
    * character grid. A bilinear upscale was tried in the colour prototype and smeared the street
    * into a violet haze; the grid is what keeps it reading as characters rather than a photo. */
@@ -85,6 +96,7 @@
   function buildAtlas() {
     atlas = mkCanvas(NG * dw, NP * dh);
     actx = atlas.getContext('2d');
+    aCov = null;
 
     /* The advance ratio is measured, never assumed 0.6: the family that actually resolves may be a
      * fallback with a different one, and guessing would leave the glyph either clipped by its cell
@@ -132,6 +144,19 @@
     canvas.style.width = (W / dpr) + 'px';
     canvas.style.height = (H / dpr) + 'px';
 
+    radii(1);
+    if (reAtlas || !atlas) buildAtlas();
+    pxImg = pxBuf = gOff = null;            // rebuilt lazily, and only if the pixel path engages
+    /* The 2D print's buffers are only built when the 2D print is the one running: with the GPU
+     * print on they were a full-screen canvas, three bloom taps and (on small cells) an 8 MB
+     * ImageData that nothing ever drew into. draw() builds them on demand if the GPU print is
+     * ever lost. */
+    scene = sctx = b2 = b4 = b8 = ubuf = uctx = uimg = null;
+    glOn = glGrid(reAtlas);
+    if (!glOn) grid2D();
+  }
+
+  function grid2D() {
     scene = mkCanvas(W, H); sctx = scene.getContext('2d', { alpha: false });
     /* Bloom taps are downsampled: a half-resolution blur of the whole frame is 4x cheaper than a
      * full one and the halo has no detail worth preserving anyway. The chain doubles as the
@@ -142,10 +167,6 @@
     b8 = mkCanvas(W >> 3, H >> 3);
     ubuf = mkCanvas(cols, rows); uctx = ubuf.getContext('2d');
     try { uimg = uctx.createImageData(cols, rows); } catch (e) { uimg = null; }   // shim: no underlay
-
-    radii(1);
-    if (reAtlas || !atlas) buildAtlas();
-    pxImg = pxBuf = gOff = null;            // rebuilt lazily, and only if the pixel path engages
   }
 
   /* Each radius is expressed in ITS OWN buffer's pixels, so the 0.05/0.045 fractions below are
@@ -169,6 +190,7 @@
     canvas = el;
     ctx = canvas.getContext('2d', { alpha: false });
     probeFilter();
+    glInit();
     return CC.Canvas;
   }
 
@@ -231,7 +253,7 @@
     if (gOff) return true;
     if (pxDead) return false;
     try {
-      var tw = NG * dw, d = actx.getImageData(0, 0, tw, dh).data;   // palette row 0: alpha IS ink
+      var tw = NG * dw, d = aCov || (aCov = actx.getImageData(0, 0, tw, dh).data);   // palette row 0: alpha IS ink
       var k = dw >= PX_REF ? 1 : 1 + INK * (PX_REF - dw) / PX_REF;
       var I = [], C = [], off = [0];
       for (var gI = 0; gI < NG; gI++) {
@@ -359,10 +381,260 @@
     ctx.globalCompositeOperation = 'source-over';
   }
 
+  /* ---- THE GPU PRINT -------------------------------------------------------------------------
+   * The same picture, printed by the graphics card instead of by this file's loops.
+   *
+   * WHY. On a dense grid the 2D print is the most expensive thing the page does that is not the
+   * city: at 1920x1080 the pixel path writes about two million pixels in script and then hands
+   * putImageData an 8 MB image to upload, every frame — sampled in Chromium with canvas
+   * acceleration on, 12.8% of the main thread in glyphPassPx and 8.2% in putImageData, before the
+   * bloom's three filtered draws. But a frame is not two million pixels of information. It is
+   * cols x rows cells (31,000 at that size) of glyph, swatch and lum, plus one colour per cell of
+   * underpainting. So those two small grids are uploaded as textures — 125 KB and 94 KB — and a
+   * fragment shader looks each pixel's cell up, then that glyph's coverage in the atlas, and
+   * multiplies: palette x lum x coverage on black, which is the 2D print's own model to the level.
+   * The bloom is the same chain (half, quarter, eighth; the same radii off the reference cell) as
+   * separable Gaussian passes, and the composite is one shader adding underlay, scene and taps.
+   *
+   * WHAT IS THE SAME, deliberately: the atlas (the coverage is read off the 2D atlas above, with
+   * the pixel path's ink compensation baked in at the cell sizes that path would have printed),
+   * the lum floor, the radii, the two alphas, the degraded one-tap mode, and the rule that the
+   * bloom reads the glyph scene only and the underlay is one flat block per cell. Frame data is
+   * not touched; every fixture, census and gate reads what it always read.
+   *
+   * WHAT IS DIFFERENT, and it is small: the wide tap is upsampled with a cubic B-spline rather
+   * than the browser's own high-quality filter, and the blur is an exact Gaussian where the 2D
+   * print gets whatever the engine's ctx.filter does. Rendered side by side on one frame the two
+   * prints differ by a level or two in the halo and not at all in the ink.
+   *
+   * IT IS A SECOND CANVAS LAID OVER THE FIRST, not a second context on it — a canvas has one
+   * context type for life, and the page canvas has to stay 2D so there is somewhere to fall back
+   * to. The overlay takes no pointer events, so control.js's listeners on the page canvas hear
+   * exactly what they always heard. It is refused outright when the context would be a software
+   * one (failIfMajorPerformanceCaveat): software GL is slower than the 2D print it would replace.
+   * A lost context, a refused size or any exception here ends it for the life of the page and the
+   * 2D print carries on from the next frame. `?gl=0` in the URL never starts it. */
+  var glc = null, gl = null, glOn = false, glMax = 0, glP = null, glT = null, glCell = null, glU = null, glUsrc = null;
+
+  var GL_VS = '#version 300 es\nvoid main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));gl_Position=vec4(p*2.0-1.0,0.0,1.0);}';
+  var GL_HEAD = '#version 300 es\nprecision highp float;precision highp int;out vec4 o;\n';
+  /* scene: cell -> glyph coverage -> palette x lum. Rows are counted from the top, as the frame is. */
+  var GL_SCENE = GL_HEAD + [
+    'uniform highp sampler2D uC,uA,uP;uniform ivec2 uCell;uniform int uH;',
+    'void main(){ivec2 p=ivec2(gl_FragCoord.xy);p.y=uH-1-p.y;ivec2 c=p/uCell,q=p-c*uCell;',
+    'vec4 d=texelFetch(uC,c,0);int g=int(d.r*255.0+0.5);',
+    'if(g==0||d.b*255.0<' + LUM_FLOOR + '.0-0.5){o=vec4(0.0,0.0,0.0,1.0);return;}',
+    'float k=texelFetch(uA,ivec2(g*uCell.x+q.x,q.y),0).r;',
+    'o=vec4(texelFetch(uP,ivec2(int(d.g*255.0+0.5),0),0).rgb*(d.b*k),1.0);}'].join('\n');
+  /* one axis of a Gaussian, minifying as it goes; a tap that falls off the buffer adds black at
+   * full weight, which is what ctx.filter does at a canvas edge */
+  var GL_BLUR = GL_HEAD + [
+    'uniform sampler2D uS;uniform vec2 uInv,uStep;uniform float uK;',
+    'void main(){vec2 uv=gl_FragCoord.xy*uInv;vec3 s=vec3(0.0);float n=0.0;',
+    'for(int i=-8;i<=8;i++){float w=exp(-float(i*i)*uK);vec2 t=uv+uStep*float(i);',
+    'if(t.x>=0.0&&t.x<=1.0&&t.y>=0.0&&t.y<=1.0)s+=textureLod(uS,t,0.0).rgb*w;n+=w;}',
+    'o=vec4(s/n,1.0);}'].join('\n');
+  var GL_COPY = GL_HEAD + 'uniform sampler2D uS;uniform vec2 uInv;void main(){o=vec4(textureLod(uS,gl_FragCoord.xy*uInv,0.0).rgb,1.0);}';
+  /* composite: underlay (one flat block per cell) + scene + tight tap + wide tap (cubic B-spline) */
+  var GL_COMP = GL_HEAD + [
+    'uniform sampler2D uS,uT,uW;uniform highp sampler2D uU;uniform ivec2 uCell;uniform int uH;',
+    'uniform vec2 uInv,uWs;uniform float uA1,uA2;',
+    'vec3 bs(vec2 uv){vec2 st=uv*uWs-0.5,f=fract(st),i=st-f,f2=f*f,f3=f2*f;',
+    'vec2 w0=(1.0-3.0*f+3.0*f2-f3)/6.0,w1=(4.0-6.0*f2+3.0*f3)/6.0,w3=f3/6.0,w2=1.0-w0-w1-w3;',
+    'vec2 g0=w0+w1,g1=w2+w3,a=(i+w1/g0-0.5)/uWs,b=(i+w3/g1+1.5)/uWs;',
+    'return g0.y*(g0.x*textureLod(uW,a,0.0).rgb+g1.x*textureLod(uW,vec2(b.x,a.y),0.0).rgb)+',
+    'g1.y*(g0.x*textureLod(uW,vec2(a.x,b.y),0.0).rgb+g1.x*textureLod(uW,b,0.0).rgb);}',
+    'void main(){ivec2 p=ivec2(gl_FragCoord.xy);vec2 uv=gl_FragCoord.xy*uInv;',
+    'vec3 c=texelFetch(uS,p,0).rgb+texelFetch(uU,ivec2(p.x,uH-1-p.y)/uCell,0).rgb;',
+    'if(uA1>0.0)c+=textureLod(uT,uv,0.0).rgb*uA1;if(uA2>0.0)c+=bs(uv)*uA2;',
+    'o=vec4(c,1.0);}'].join('\n');
+
+  function glProg(fs, names) {
+    var g = gl, p = g.createProgram(), a = g.createShader(g.VERTEX_SHADER), b = g.createShader(g.FRAGMENT_SHADER);
+    g.shaderSource(a, GL_VS); g.compileShader(a);
+    g.shaderSource(b, fs); g.compileShader(b);
+    g.attachShader(p, a); g.attachShader(p, b); g.linkProgram(p);
+    if (!g.getProgramParameter(p, g.LINK_STATUS)) throw new Error('gl link');
+    var o = { p: p }, i;
+    for (i = 0; i < names.length; i++) o[names[i]] = g.getUniformLocation(p, names[i]);
+    return o;
+  }
+
+  function glTex(w, h, ifmt, fmt, filter, data) {
+    var g = gl, t = g.createTexture();
+    g.bindTexture(g.TEXTURE_2D, t);
+    g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, filter);
+    g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MAG_FILTER, filter);
+    g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE);
+    g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE);
+    g.texImage2D(g.TEXTURE_2D, 0, ifmt, w < 1 ? 1 : w, h < 1 ? 1 : h, 0, fmt, g.UNSIGNED_BYTE, data || null);
+    return t;
+  }
+  /* a render target: a texture, its framebuffer and its size */
+  function glRT(w, h) {
+    var g = gl, r = { w: w < 1 ? 1 : w, h: h < 1 ? 1 : h, t: null, f: null };
+    r.t = glTex(r.w, r.h, g.RGBA8, g.RGBA, g.LINEAR, null);
+    r.f = g.createFramebuffer();
+    g.bindFramebuffer(g.FRAMEBUFFER, r.f);
+    g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, r.t, 0);
+    if (g.checkFramebufferStatus(g.FRAMEBUFFER) !== g.FRAMEBUFFER_COMPLETE) throw new Error('gl fbo');
+    return r;
+  }
+
+  function glInit() {
+    if (gl || glc === false) return;
+    glc = false;                              // false: tried and refused, never asked again
+    try {
+      if (/[?&]gl=0(&|$)/.test(String(window.location.search))) return;
+      var c = document.createElement('canvas');
+      var g = c.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false,
+                                       preserveDrawingBuffer: false, failIfMajorPerformanceCaveat: true });
+      if (!g || !canvas.parentNode || !c.style) return;
+      gl = g;
+      g.pixelStorei(g.UNPACK_ALIGNMENT, 1);
+      glMax = g.getParameter(g.MAX_TEXTURE_SIZE) | 0;
+      glP = {
+        scene: glProg(GL_SCENE, ['uC', 'uA', 'uP', 'uCell', 'uH']),
+        blur: glProg(GL_BLUR, ['uS', 'uInv', 'uStep', 'uK']),
+        copy: glProg(GL_COPY, ['uS', 'uInv']),
+        comp: glProg(GL_COMP, ['uS', 'uT', 'uW', 'uU', 'uCell', 'uH', 'uInv', 'uWs', 'uA1', 'uA2'])
+      };
+      var pal = new Uint8Array(NP * 4), q;
+      for (q = 0; q < NP; q++) { pal[q * 4] = PALETTE[q][0]; pal[q * 4 + 1] = PALETTE[q][1]; pal[q * 4 + 2] = PALETTE[q][2]; pal[q * 4 + 3] = 255; }
+      glT = { pal: glTex(NP, 1, g.RGBA8, g.RGBA, g.NEAREST, pal) };
+      c.addEventListener('webglcontextlost', glOff);
+      c.style.cssText = 'position:absolute;left:0;top:0;display:none;pointer-events:none;background:#000';
+      c.setAttribute('aria-hidden', 'true');
+      canvas.parentNode.insertBefore(c, canvas.nextSibling);
+      glc = c;
+    } catch (e) { gl = null; glc = false; }
+  }
+
+  function glOff() {
+    glOn = false;
+    if (glc && glc.style) glc.style.display = 'none';
+    gl = null; glc = false;
+  }
+
+  /* Sized to the grid, from setGrid. Returns whether the GPU print is on for this grid. */
+  function glGrid(reAtlas) {
+    if (!gl) return false;
+    try {
+      var g = gl, T = glT, k;
+      if (g.isContextLost() || W > glMax || H > glMax || NG * dw > glMax) throw new Error('gl size');
+      if (reAtlas || !T.atlas) {
+        /* The coverage the 2D print would have used at this cell: the atlas's own alpha, lifted
+         * by the pixel path's ink compensation where that path would have been the one printing. */
+        var tw = NG * dw, d = aCov || (aCov = actx.getImageData(0, 0, tw, dh).data);
+        var cov = new Uint8Array(tw * dh), px = pxMode === 'auto' ? dw <= PX_CELL : !!pxMode;
+        var kk = dw >= PX_REF ? 1 : 1 + INK * (PX_REF - dw) / PX_REF, i, v;
+        for (i = 0; i < tw * dh; i++) {
+          v = d[i * 4 + 3] / 255;
+          cov[i] = !px ? d[i * 4 + 3] : v < 0.02 ? 0 : Math.round((1 - Math.pow(1 - v, kk)) * 255);
+        }
+        if (T.atlas) g.deleteTexture(T.atlas);
+        T.atlas = glTex(tw, dh, g.R8, g.RED, g.NEAREST, cov);
+      }
+      for (k in T) if (T[k] && T[k].f) { g.deleteFramebuffer(T[k].f); g.deleteTexture(T[k].t); T[k] = null; }
+      if (T.cell) g.deleteTexture(T.cell);
+      if (T.under) g.deleteTexture(T.under);
+      glCell = new Uint8Array(cols * rows * 4);
+      T.cell = glTex(cols, rows, g.RGBA8, g.RGBA, g.NEAREST, glCell);
+      T.under = glTex(cols, rows, g.RGB8, g.RGB, g.NEAREST, new Uint8Array(cols * rows * 3));
+      T.scene = glRT(W, H);
+      T.a2 = glRT(W >> 1, H >> 1); T.b2 = glRT(W >> 1, H >> 1);
+      T.a4 = glRT(W >> 2, H >> 2); T.b4 = glRT(W >> 2, H >> 2);
+      T.a8 = glRT(W >> 3, H >> 3); T.b8 = glRT(W >> 3, H >> 3);
+      glU = glUsrc = null;
+      glc.width = W; glc.height = H;
+      glc.style.width = canvas.style.width; glc.style.height = canvas.style.height;
+      glc.style.display = 'block';
+      return true;
+    } catch (e) { glOff(); return false; }
+  }
+
+  function glBind(unit, tex, loc) {
+    gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(loc, unit);
+  }
+  function glPass(P, rt) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, rt ? rt.f : null);
+    gl.viewport(0, 0, rt ? rt.w : W, rt ? rt.h : H);
+    gl.useProgram(P.p);
+  }
+  /* src -> dst through tmp, a Gaussian of `sigma` DESTINATION pixels (0: a plain minify) */
+  function glTap(src, tmp, dst, sigma) {
+    var g = gl, P = glP.blur, K = 1 / (2 * sigma * sigma);
+    if (!(sigma > 0)) {
+      glPass(glP.copy, dst); glBind(0, src.t, glP.copy.uS); g.uniform2f(glP.copy.uInv, 1 / dst.w, 1 / dst.h);
+      g.drawArrays(g.TRIANGLES, 0, 3);
+      return;
+    }
+    glPass(P, tmp); glBind(0, src.t, P.uS);
+    g.uniform2f(P.uInv, 1 / tmp.w, 1 / tmp.h); g.uniform2f(P.uStep, 1 / tmp.w, 0); g.uniform1f(P.uK, K);
+    g.drawArrays(g.TRIANGLES, 0, 3);
+    glPass(P, dst); glBind(0, tmp.t, P.uS);
+    g.uniform2f(P.uInv, 1 / dst.w, 1 / dst.h); g.uniform2f(P.uStep, 0, 1 / dst.h); g.uniform1f(P.uK, K);
+    g.drawArrays(g.TRIANGLES, 0, 3);
+  }
+
+  function glDraw(f) {
+    try {
+      var g = gl, T = glT, P, cb = glCell, ch = f.ch, cl = f.col, lu = f.lum, fc = f.cols, i, j, x, y, n;
+      if (!g || g.isContextLost()) return false;
+      if (fc === cols && f.rows === rows) {
+        for (i = 0, j = 0, n = cols * rows; i < n; i++, j += 4) { cb[j] = ch[i]; cb[j + 1] = cl[i]; cb[j + 2] = lu[i]; }
+      } else {
+        cb.fill(0);
+        for (y = 0, n = rows < f.rows ? rows : f.rows; y < n; y++)
+          for (x = 0, i = y * fc, j = y * cols * 4; x < cols && x < fc; x++, i++, j += 4) { cb[j] = ch[i]; cb[j + 1] = cl[i]; cb[j + 2] = lu[i]; }
+      }
+      g.activeTexture(g.TEXTURE0);
+      g.bindTexture(g.TEXTURE_2D, T.cell);
+      g.texSubImage2D(g.TEXTURE_2D, 0, 0, 0, cols, rows, g.RGBA, g.UNSIGNED_BYTE, cb);
+      /* The underlay goes up as it is: f.under is already RGB per cell. A frame of another size,
+       * or one with no field, leaves the texture as it was for that one frame. */
+      if (f.under && f.under.length === cols * rows * 3) {
+        if (glUsrc !== f.under) { glUsrc = f.under; glU = new Uint8Array(f.under.buffer, f.under.byteOffset, f.under.length); }
+        g.bindTexture(g.TEXTURE_2D, T.under);
+        g.texSubImage2D(g.TEXTURE_2D, 0, 0, 0, cols, rows, g.RGB, g.UNSIGNED_BYTE, glU);
+      }
+
+      P = glP.scene; glPass(P, T.scene);
+      glBind(0, T.cell, P.uC); glBind(1, T.atlas, P.uA); glBind(2, T.pal, P.uP);
+      g.uniform2i(P.uCell, dw, dh); g.uniform1i(P.uH, H);
+      g.drawArrays(g.TRIANGLES, 0, 3);
+
+      var tight = null, wide = null, a1 = 0, a2 = 0;
+      if (quality >= 2) {
+        glTap(T.scene, T.a2, T.b2, rTight);           // tight halo, on the half buffer
+        glTap(T.b2, T.a4, T.b4, 0);                   // chained, so the wide tap inherits the tight blur
+        glTap(T.b4, T.a8, T.b8, rWide);               // wide haze, on the eighth
+        tight = T.b2; wide = T.b8; a1 = 0.55; a2 = 0.85;
+      } else if (quality === 1) {
+        glTap(T.scene, T.a2, T.b2, 0);
+        glTap(T.b2, T.a4, T.b4, rMid);                // degraded mode: one mid tap
+        tight = T.b4; a1 = 0.95;
+      }
+      P = glP.comp; glPass(P, null);
+      glBind(0, T.scene.t, P.uS); glBind(1, (tight || T.scene).t, P.uT); glBind(2, (wide || T.scene).t, P.uW);
+      glBind(3, T.under, P.uU);
+      g.uniform2i(P.uCell, dw, dh); g.uniform1i(P.uH, H); g.uniform2f(P.uInv, 1 / W, 1 / H);
+      g.uniform2f(P.uWs, wide ? wide.w : 1, wide ? wide.h : 1);
+      g.uniform1f(P.uA1, a1); g.uniform1f(P.uA2, a2);
+      g.drawArrays(g.TRIANGLES, 0, 3);
+      return true;
+    } catch (e) { return false; }
+  }
+
   function draw(f) {
     if (!ctx || !atlas) return;
     var D = f.D > 1 ? f.D : 1;
     if (D !== rD) radii(D);
+    if (glOn) {
+      if (glDraw(f)) { pxLast = false; return; }
+      glOff();                                // lost or refused: the 2D print takes over for good
+    }
+    if (!scene) grid2D();
     underOn = !!f.under && underlay(f);
     pxLast = (pxMode === 'auto' ? dw <= PX_CELL : pxMode) && pxReady();
     if (pxLast) glyphPassPx(f); else glyphPass(f);
@@ -372,6 +644,7 @@
   CC.Canvas = {
     init: init, setGrid: setGrid, setQuality: setQuality, draw: draw, setPixelPath: setPixelPath,
     get pixelPath() { return pxLast; },
+    get gpu() { return glOn; },
     get cellAspect() { return dh ? dw / dh : 0.5625; },
     get quality() { return quality; },
     get hasFilter() { return HAS_FILTER; },

@@ -14,7 +14,8 @@ W["surf_west.js"] = function (CC) {
    G_0 = g('0'), G_o = g('o'), G_HASH = g('#'), G_PLUS = g('+'), G_STAR = g('*'),
    G_CARET = g('^'), G_DQ = g('"');
 
- function cfg() { return CC.Surf ? CC.Surf.cfg : null; }
+ var CFGP = null;
+ function cfg() { return CFGP || (CFGP = CC.Surf ? CC.Surf.cfg : null); }
 
  var SUN_AZ = -0.5;
  var SUN_X = Math.sin(SUN_AZ), SUN_Z = Math.cos(SUN_AZ), SUN_ALT = 0.16;
@@ -612,6 +613,16 @@ W["surf_west.js"] = function (CC) {
   return SOUT;
  }
 
+ var sbX = NaN, sbK = 0, sbA = 0, sbD = 0;
+ function sunBear(sx, kk) {
+  if (sx !== sbX || kk !== sbK || SUN_AZ !== sbA) {
+   sbX = sx; sbK = kk; sbA = SUN_AZ;
+   var da = sx / kk - SUN_AZ;
+   sbD = Math.atan2(Math.sin(da), Math.cos(da));
+  }
+  return sbD;
+ }
+
  function sky(sx, sy, t) {
   weatherAt(t === undefined ? 0 : t); dayAt(t === undefined ? 0 : t);
   var C = cfg();
@@ -624,9 +635,7 @@ W["surf_west.js"] = function (CC) {
   var a = ey / rows;
   if (a < 0) a = 0;
 
-  var bear = sx / kk;
-  var da = bear - SUN_AZ;
-  da = Math.atan2(Math.sin(da), Math.cos(da));
+  var da = sunBear(sx, kk);
   var away = Math.abs(da) / Math.PI;
 
   var west = 1 - away; west = west * west * (0.55 + 0.45 * west);

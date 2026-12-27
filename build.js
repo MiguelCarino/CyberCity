@@ -374,10 +374,16 @@ ${BASELINE}<!-- Theme before first paint, so neither theme flashes the other:
      request. Kept off the body so the help overlay can still scroll on a phone. */
   .play-stage { -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent;
                 touch-action: none; }
+  /* At the TOP of the stage, not the bottom. The bottom-left of the frame is where the city prints
+     its own key strip for its first eight seconds (elements/hud.js), which are the same eight
+     seconds this line is up: at 6vh from the bottom it sat across the strip's lower rows at every
+     width, and on a phone straight through its letters. The shadow is what lets one dim line sit
+     over a lit sign instead of over the dark road it used to have under it. */
   #hint {
-    position: absolute; left: 50%; bottom: 6vh; transform: translateX(-50%);
+    position: absolute; left: 50%; top: 5vh; transform: translateX(-50%);
     font: 500 var(--fs-sm)/1 var(--mono);
     letter-spacing: .28em; text-transform: uppercase; color: var(--text-sec); white-space: nowrap;
+    text-shadow: 0 0 6px #000, 0 0 2px #000;
     pointer-events: none; opacity: 0;
     animation: hint 9s ease-in-out .8s 1 forwards;
   }
@@ -760,5 +766,15 @@ for (const c of chunks) {
  * again. A fifth world is a fourth chunk and a CHUNKS row, not a raise.
  *
  * WHAT IS NOT LICENSED: reading 220 KB of headroom as permission. Every essay above that ended with
- * room to spare was followed by a pass that spent it. Cut first, still. */
+ * room to spare was followed by a pass that spent it. Cut first, still.
+ *
+ * ---- THE SPEED PASS COST 15.3 KB OF index.html AND MADE NONE OF THE THREE MOVES. ----
+ * Recorded because the contract asks each pass to say which one it did. 411,982 -> 427,662, and
+ * about 250 bytes on each world chunk; no line moved, nothing was cut. Two thirds of it is one
+ * thing: the GPU print in render_canvas.js — four small shaders and the code that feeds them —
+ * which is a second implementation of the last stage and so cannot be paid for by removing the
+ * first, because the first is what the page falls back to. The rest is the input fixes in
+ * control.js, the per-bay memo in the city's facade and the loop's cadence. What it bought is
+ * time rather than content (the README's "The print, twice" has the numbers), and it leaves
+ * 186,738 bytes under the line, which is still not permission. */
 if (over) process.exit(1);

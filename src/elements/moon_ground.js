@@ -1571,25 +1571,22 @@
   var BG_PITCH = 2.0, BG_INV = 1 / BG_PITCH, BG_N = 128, BG_MASK = BG_N - 1, BG_SH = 7;
   var bgH = new Float32Array(BG_N * BG_N), bgS = new Int32Array(BG_N * BG_N), bgStamp = 0;
 
+  /* WHERE the height is, not WHAT it is: this fills the lattice cell if this frame has not yet,
+   * and hands back its INDEX, which is a small integer. It used to return the height itself, and
+   * the sampler round it took two world coordinates and returned a third number — three doubles
+   * across two calls the engine does not inline, each one boxed on the heap, six samples a cell,
+   * fifteen thousand cells a frame: 2.2 MB of garbage every frame, a quarter of all the Moon
+   * allocated. The bilinear tap is written out in drawRelief now and reads bgH directly. */
   function bgAt(gi, gj) {
     var idx = ((gj & BG_MASK) << BG_SH) | (gi & BG_MASK);
-    if (bgS[idx] === bgStamp) return bgH[idx];
+    if (bgS[idx] === bgStamp) return idx;
     var wx = gi * BG_PITCH, wz = gj * BG_PITCH;
     var h = CITY.height(wx, wz), h2;
     h2 = CITY.height(wx + 1, wz);     if (h2 > h) h = h2;
     h2 = CITY.height(wx, wz + 1);     if (h2 > h) h = h2;
     h2 = CITY.height(wx + 1, wz + 1); if (h2 > h) h = h2;
     bgS[idx] = bgStamp; bgH[idx] = h;
-    return h;
-  }
-
-  function bgSample(wx, wz) {
-    var qx = wx * BG_INV, qz = wz * BG_INV;
-    var i0 = Math.floor(qx), j0 = Math.floor(qz);
-    var fx = qx - i0, fz = qz - j0;
-    var a = bgAt(i0, j0), b = bgAt(i0 + 1, j0), c = bgAt(i0, j0 + 1), d = bgAt(i0 + 1, j0 + 1);
-    var ab = a + (b - a) * fx;
-    return ab + ((c + (d - c) * fx) - ab) * fz;
+    return idx;
   }
 
   var TS_UN = new Float64Array(TS_NEAR), TS_RN = new Float64Array(TS_NEAR),
@@ -1619,10 +1616,15 @@
         var d = GP.d;
         if (d > TS_FAR) continue;
         var near = d < 30, n = near ? TS_NEAR : TS_FARN;
-        var k = 0;
+        var k = 0, gwx = GP.wx, gwz = GP.wz;
         for (s = 0; s < n; s++) {
           u = near ? TS_UN[s] : TS_UF[s];
-          var rise = bgSample(GP.wx + sX * u, GP.wz + sZ * u) - u * ta;
+          /* the lattice's height under the point `u` metres up-sun, bilinear over its four cells */
+          var qx = (gwx + sX * u) * BG_INV, qz = (gwz + sZ * u) * BG_INV;
+          var i0 = Math.floor(qx), j0 = Math.floor(qz), fx = qx - i0, fz = qz - j0;
+          var ha = bgH[bgAt(i0, j0)], hb = bgH[bgAt(i0 + 1, j0)], hc = bgH[bgAt(i0, j0 + 1)], hd = bgH[bgAt(i0 + 1, j0 + 1)];
+          var hab = ha + (hb - ha) * fx;
+          var rise = (hab + ((hc + (hd - hc) * fx) - hab) * fz) - u * ta;
           if (rise <= 0) continue;
           var c = (rise < TS_SOFT ? rise / TS_SOFT : 1) * (near ? TS_RN[s] : TS_RF[s]);
           if (c > k) k = c;

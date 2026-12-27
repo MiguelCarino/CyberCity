@@ -14,7 +14,8 @@ W["surf_japan.js"] = function (CC) {
    G_HASH = g('#'),
    G_DQ = g('"');
 
- function cfg() { return CC.Surf ? CC.Surf.cfg : null; }
+ var CFGP = null;
+ function cfg() { return CFGP || (CFGP = CC.Surf ? CC.Surf.cfg : null); }
 
  var SUN_AZ = -0.5;
  var SUN_X = Math.sin(SUN_AZ), SUN_Z = Math.cos(SUN_AZ), SUN_ALT = 0.16;
@@ -428,6 +429,15 @@ W["surf_japan.js"] = function (CC) {
   return rset(eh < 0.5 ? G_DOT : G_COMMA, gEarth, (14 + 196 * L) * (0.6 + 0.8 * eh));
  }
 
+ var sbX = NaN, sbK = 0, sbA = 0, sbD = 0;
+ function sunBear(sx, kk) {
+  if (sx !== sbX || kk !== sbK || SUN_AZ !== sbA) {
+   sbX = sx; sbK = kk; sbA = SUN_AZ;
+   var da = sx / kk - SUN_AZ;
+   sbD = Math.atan2(Math.sin(da), Math.cos(da));
+  }
+  return sbD;
+ }
  var SOUT = { ch: 0, col: 0, lum: 0 };
  function sset(ch, col, lum) {
   SOUT.ch = ch; SOUT.col = col;
@@ -484,8 +494,7 @@ W["surf_japan.js"] = function (CC) {
   var lift = Math.exp(-Math.max(a - 0.04, 0) * (1.4 + 3.8 * wCloud));
   var dome = dSky * (0.30 + 0.62 * lift) * (0.42 + 0.58 * (1 - 0.55 * wCloud));
 
-  var da = bear - SUN_AZ;
-  da = Math.atan2(Math.sin(da), Math.cos(da));
+  var da = sunBear(sx, kk);
   var west = 1 - Math.abs(da) / Math.PI; west = west * west;
   var warmK = west * openSky() * dWarm * Math.exp(-a * 9.0);
 

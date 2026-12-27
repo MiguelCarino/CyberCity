@@ -61,6 +61,16 @@ const SCRIPTS = [];
 const loaded = [];
 let inlineCount = 0, themeCount = 0, MAIN = null, t;
 const MARK = '/* src/main.js */';
+/* EVERY SHIPPED SCRIPT IS RUN INSIDE ONE EXTRA FUNCTION THAT HOLDS `Math` AS A LOCAL, and that is
+ * the only thing about the page this shim changes besides the __export splice below. A name that is
+ * not declared in a vm context resolves through the sandbox object's interceptors on every single
+ * read, and the frame path reads `Math` about a million times a frame (hash2 alone is five
+ * Math.imul calls): profiled, 73% of this file's run time was hash2, and the whole suite took over
+ * twenty minutes. Bound as a parameter it is an ordinary local, the page's own code is byte for
+ * byte what ships, and the wrapper opens on the SAME LINE as the script's first character, so every
+ * stack line number still matches the file. It cannot hide a missing global: `Math` exists in every
+ * browser. */
+const LOCALS = '(function (Math) {';
 const lineOf = (i) => html.slice(0, i).split('\n').length;   // 1-based line of an offset
 while ((t = TAG.exec(html))) {
   const attrs = t[1];
@@ -86,7 +96,7 @@ while ((t = TAG.exec(html))) {
     if (!sm[2] || require('crypto').createHash('sha1').update(body).digest('hex').slice(0, sm[2].length) !== sm[2])
       throw new Error('domshim: ' + src[1] + ' does not carry the content hash of ' + sm[1]);
     loaded.push(sm[1]);
-    SCRIPTS.push({ name: sm[1], s: new vm.Script(body, { filename: sm[1] }) });
+    SCRIPTS.push({ name: sm[1], s: new vm.Script(LOCALS + body + '\n})(Math);', { filename: sm[1] }) });
     continue;
   }
   if (t[2].indexOf(MARK) < 0 && t[2].indexOf("setAttribute('data-carino-theme'") >= 0) {
@@ -102,7 +112,7 @@ while ((t = TAG.exec(html))) {
   if (t[2].indexOf(MARK) < 0) throw new Error('domshim: build no longer emits the ' + MARK + ' marker');
   MAIN = t[2];
   const body = t[2].replace(/^\n/, '');
-  SCRIPTS.push({ name: 'index.html', s: new vm.Script(body.replace(MARK, '__export(CC);' + MARK),
+  SCRIPTS.push({ name: 'index.html', s: new vm.Script(LOCALS + body.replace(MARK, '__export(CC);' + MARK) + '\n})(Math);',
     { filename: 'index.html', lineOffset: lineOf(t.index + t[0].indexOf('>') + 1 + (t[2].length - body.length)) - 1 }) });
 }
 if (inlineCount !== 1) throw new Error('domshim: expected exactly 1 inline city <script> in index.html, found ' + inlineCount);
@@ -194,7 +204,11 @@ function makeEnv(opts) {
       _label: label,
       _ops: Object.create(null)
     };
-    const op = (k) => { c._ops[k] = (c._ops[k] || 0) + 1; bump(k); bump(label + '.' + k); };
+    /* The per-context key is built once per op name, not once per call: at 360 columns the glyph
+     * pass alone is ~15,000 drawImage calls a frame, and concatenating `label + '.' + k` on every
+     * one of them had this shim spending most of its twenty minutes making strings. */
+    const opKey = Object.create(null);
+    const op = (k) => { c._ops[k] = (c._ops[k] || 0) + 1; bump(k); bump(opKey[k] || (opKey[k] = label + '.' + k)); };
 
     /* ctx.filter is PROBED by render_canvas.js by writing then reading back, so an accessor is the
      * only faithful stub: with filterSupported off the write must not stick, exactly as it does not
@@ -234,26 +248,27 @@ function makeEnv(opts) {
         env.bounds.push(label + '.drawImage source is not a drawable canvas');
         return;
       }
-      const a = Array.prototype.slice.call(arguments, 1);
-      for (let i = 0; i < a.length; i++) if (!num(a[i])) {
-        env.bounds.push(label + '.drawImage non-finite arg ' + i + ' = ' + a[i]);
+      const n = arguments.length - 1;
+      for (let i = 0; i < n; i++) if (!num(arguments[i + 1])) {
+        env.bounds.push(label + '.drawImage non-finite arg ' + i + ' = ' + arguments[i + 1]);
         return;
       }
-      if (a.length === 8) {
+      if (n === 8) {
         /* The whole point of a counting stub: a source rect off the edge of the atlas draws
          * NOTHING in a real canvas and throws no error, which is exactly how a palette index
          * running past the atlas would ship invisible. */
-        const [sx, sy, sw, sh, dx, dy, dw, dh] = a;
+        const sx = arguments[1], sy = arguments[2], sw = arguments[3], sh = arguments[4],
+              dx = arguments[5], dy = arguments[6], dw = arguments[7], dh = arguments[8];
         if (sw <= 0 || sh <= 0) env.bounds.push(label + '.drawImage empty src rect');
         else if (sx < 0 || sy < 0 || sx + sw > img.width + 0.001 || sy + sh > img.height + 0.001)
           env.bounds.push(label + '.drawImage src rect ' + [sx, sy, sw, sh] + ' outside ' + img.width + 'x' + img.height);
         if (dw <= 0 || dh <= 0) env.bounds.push(label + '.drawImage empty dst rect');
         else if (dx + dw > canvas.width + 0.001 || dy + dh > canvas.height + 0.001)
           env.bounds.push(label + '.drawImage dst rect ' + [dx, dy, dw, dh] + ' outside ' + canvas.width + 'x' + canvas.height);
-      } else if (a.length === 4) {
-        if (a[2] <= 0 || a[3] <= 0) env.bounds.push(label + '.drawImage empty dst rect');
-      } else if (a.length !== 2) {
-        env.bounds.push(label + '.drawImage odd arity ' + (a.length + 1));
+      } else if (n === 4) {
+        if (arguments[3] <= 0 || arguments[4] <= 0) env.bounds.push(label + '.drawImage empty dst rect');
+      } else if (n !== 2) {
+        env.bounds.push(label + '.drawImage odd arity ' + (n + 1));
       }
     };
     /* THE PIXEL PATHS, opt-in. render_canvas.js has two prints that go through ImageData — the
@@ -458,7 +473,11 @@ function makeEnv(opts) {
   env.fire = function (target, type, ev) {
     ev = ev || {};
     ev.type = type;
-    ev.target = target;
+    /* A target the case supplies is kept: a window listener in a browser sees the element the
+     * event was aimed at (the focused button, the thing under the wheel), not the window, and the
+     * cases that test "this was meant for the navbar" have to be able to say so. An event fired
+     * twice to model bubbling keeps its first target for the same reason. */
+    if (!ev.target) ev.target = target;
     if (!ev.preventDefault) ev.preventDefault = function () { ev.defaultPrevented = true; };
     if (!ev.stopPropagation) ev.stopPropagation = function () { };
     const a = target._listeners && target._listeners[type];
@@ -1419,6 +1438,169 @@ testCase('denied-permissions', function (ok) {
     'the undefined-returning legacy APIs were called');
   ok(old.errors.length === 0, 'and nothing threw on their undefined return');
   return [env, old];
+});
+
+/* ============================================================================================
+ * 16b. who is driving — the things a held or released key must NOT do
+ *
+ * Every check here is a bug that shipped, and none of them could fail in the cases above because
+ * those send the event a test finds convenient rather than the events a keyboard sends: a digit
+ * with shiftKey set and no Shift keydown before it, a key that is pressed and released and never
+ * held, a Tab with no target. Real keyboards repeat, hold, and have focus somewhere.
+ * ========================================================================================== */
+testCase('held-and-released', function (ok) {
+  const env = makeEnv({}).run();
+  const CC = env.CC;
+  if (!ok(!!CC, 'booted')) return env;
+  env.tick(60);
+
+  // --- Shift is a modifier: the Shift of Shift+3 must not take the camera
+  keydown(env, 'ShiftLeft', { shiftKey: true });
+  env.tick(3);
+  ok(CC.Control.mode === 0, 'Shift on its own did not seize the camera', 'mode=' + CC.Control.mode);
+  keydown(env, 'Digit3', { shiftKey: true }); keyup(env, 'Digit3', { shiftKey: true });
+  keyup(env, 'ShiftLeft');
+  env.tick(30);
+  ok(CC.Weather.P.forced === true && CC.Control.mode === 0, 'Shift+3 as a keyboard sends it: weather forced, walk untouched',
+    'forced=' + CC.Weather.P.forced + ' mode=' + CC.Control.mode);
+  // ...and Shift still means run once somebody is walking
+  keydown(env, 'KeyW'); keydown(env, 'ShiftLeft', { shiftKey: true }); env.tick(90);
+  ok(CC.Control.speed > 4.5, 'Shift while walking still runs', CC.Control.speed.toFixed(2));
+  keyup(env, 'ShiftLeft'); keyup(env, 'KeyW'); env.tick(10);
+
+  // --- Escape gives the camera back, and neither its own repeat nor W coming up may take it again
+  keydown(env, 'KeyW'); env.tick(30);
+  ok(CC.Control.mode === 1, 'W took the camera');
+  keydown(env, 'Escape');
+  for (let i = 0; i < 12; i++) { keydown(env, 'Escape', { repeat: true }); env.tick(3); }
+  ok(CC.Control.mode === 0, 'a held Escape stayed given back through its own auto-repeat', 'mode=' + CC.Control.mode);
+  keyup(env, 'Escape');
+  keyup(env, 'KeyW');
+  env.tick(6);
+  ok(CC.Control.mode === 0, 'releasing W after Escape did not take the camera back', 'mode=' + CC.Control.mode);
+
+  // --- a held key that is not a drive key repeats without driving
+  keydown(env, 'KeyT');
+  for (let i = 0; i < 12; i++) { keydown(env, 'KeyT', { repeat: true }); env.tick(3); }
+  keyup(env, 'KeyT');
+  ok(CC.Control.mode === 0, 'a held T repeated without seizing the camera', 'mode=' + CC.Control.mode);
+  keydown(env, 'KeyQ');
+  for (let i = 0; i < 12; i++) { keydown(env, 'KeyQ', { repeat: true }); env.tick(3); }
+  keyup(env, 'KeyQ');
+  ok(CC.Control.mode === 0, 'nor did a key this page does not use at all', 'mode=' + CC.Control.mode);
+
+  // --- holding W with NO repeat events (another key was tapped, so the OS stopped repeating it)
+  keydown(env, 'KeyW'); env.tick(30);
+  keydown(env, 'KeyD'); keyup(env, 'KeyD');
+  const h0 = pose(CC);
+  env.tick(1200);                                  // 20 s, W still down, not one event
+  ok(CC.Control.mode === 1, 'twenty silent seconds of a held W are not idleness', 'mode=' + CC.Control.mode);
+  ok(CC.Control.speed > 0.2, 'and the viewer was still being walked', CC.Control.speed.toFixed(2) + ' m/s, moved ' + dist(h0, pose(CC)).toFixed(1) + ' m');
+  keyup(env, 'KeyW');
+  env.tick(1200);
+  ok(CC.Control.mode === 0, 'let go, and fifteen seconds later the walk resumes as before', 'mode=' + CC.Control.mode);
+
+  // --- Tab belongs to the page's own controls when focus is in them; Shift+Tab always
+  const inNav = { closest: function (sel) { return /#carinoNav/.test(sel) ? {} : null; }, tagName: 'BUTTON' };
+  let e = keyEv('Tab', { target: inNav });
+  env.fire(env.win, 'keydown', e); env.tick(3);
+  ok(CC.Control.mode === 0 && !e.defaultPrevented, 'Tab with focus in the navbar is left to the browser',
+    'mode=' + CC.Control.mode + ' prevented=' + !!e.defaultPrevented);
+  e = keyEv('Tab', { shiftKey: true });
+  env.fire(env.win, 'keydown', e); env.tick(3);
+  ok(CC.Control.mode === 0 && !e.defaultPrevented, 'Shift+Tab is left to the browser everywhere',
+    'mode=' + CC.Control.mode + ' prevented=' + !!e.defaultPrevented);
+  e = keyEv('Tab');
+  env.fire(env.win, 'keydown', e); env.tick(3);
+  ok(CC.Control.mode === 1 && e.defaultPrevented === true, 'Tab on the stage still takes the camera', 'mode=' + CC.Control.mode);
+  e = keyEv('Tab');
+  env.fire(env.win, 'keydown', e); env.tick(3);
+  ok(CC.Control.mode === 0, 'and gives it back');
+
+  // --- the wheel zooms the city, not what is scrolled over it
+  env.tick(120);
+  const fov0 = CC.Main.cam.fov;
+  for (let i = 0; i < 6; i++) env.fire(env.win, 'wheel', { deltaY: -100, target: inNav });
+  env.tick(30);
+  ok(CC.Control.mode === 0 && Math.abs(CC.Main.cam.fov - fov0) < 1e-9, 'a wheel over the navbar neither zooms nor drives',
+    'mode=' + CC.Control.mode + ' fov ' + fov0.toFixed(3) + ' -> ' + CC.Main.cam.fov.toFixed(3));
+  env.fire(env.win, 'cybercity:modal', { detail: { open: true } });
+  for (let i = 0; i < 6; i++) env.fire(env.win, 'wheel', { deltaY: -100 });
+  env.tick(30);
+  ok(CC.Control.mode === 0, 'nor does a wheel while a dialog is open', 'mode=' + CC.Control.mode);
+  env.fire(env.win, 'cybercity:modal', { detail: { open: false } });
+  ok(env.errors.length === 0, 'no exceptions from any of it');
+  return env;
+});
+
+/* ============================================================================================
+ * 16c. the loop's cadence — one picture per tick of the world, whatever the display does
+ *
+ * main.js turns frame time into whole 1/60 s ticks and draws only when a tick happened. Three
+ * displays: a 60 Hz one whose timestamps wobble the way real ones do (the remainder used to creep
+ * until a frame got zero ticks and the next got two), a 120 Hz one (every other frame has no tick
+ * in it and used to be rendered anyway), and a relayout with no tick due (which must still draw).
+ * fillRect is the count: on this shim's drawImage path the scene is cleared exactly once a frame.
+ * ========================================================================================== */
+testCase('cadence', function (ok) {
+  const env = makeEnv({}).run();
+  const CC = env.CC;
+  if (!ok(!!CC, 'booted')) return env;
+  env.tick(30);
+
+  // --- 60 Hz with jitter: 16.6 / 16.7 / 16.8 by turns, mean exactly a tick
+  let t0 = CC.Main.cam.t, f0 = env.get('fillRect');
+  const wob = [16.6, 16.7, 16.7, 16.6, 16.8, 16.6, 16.7, 16.6, 16.7, 16.7, 16.6, 16.7];   // sums to 200.0
+  let uneven = 0;
+  for (let i = 0; i < 600; i++) {
+    const tb = CC.Main.cam.t;
+    env.tick(1, wob[i % wob.length]);
+    if (Math.round((CC.Main.cam.t - tb) * 60) !== 1) uneven++;
+  }
+  let drawn = env.get('fillRect') - f0, ticks = Math.round((CC.Main.cam.t - t0) * 60);
+  ok(drawn === 600 && ticks === 600, '60 Hz with a wobbling clock: 600 ticks and 600 pictures in 600 frames',
+    drawn + ' drawn, ' + ticks + ' ticks');
+  ok(uneven === 0, '60 Hz with a wobbling clock: exactly one tick in EVERY frame, never none and then two',
+    uneven + ' frames with 0 or 2 ticks');
+
+  // --- 120 Hz: a tick every other frame, and only those frames are drawn
+  t0 = CC.Main.cam.t; f0 = env.get('fillRect');
+  env.tick(600, 1000 / 120);
+  drawn = env.get('fillRect') - f0; ticks = Math.round((CC.Main.cam.t - t0) * 60);
+  ok(ticks === 300, '120 Hz: the world still runs at 60 ticks a second', ticks + ' ticks in 5 s');
+  ok(drawn === 300, '120 Hz: the 300 frames with no tick in them were not re-rendered', drawn + ' drawn of 600');
+
+  // --- 144 Hz: not a multiple; the accumulator is left alone and the clock still keeps time
+  t0 = CC.Main.cam.t; f0 = env.get('fillRect');
+  env.tick(720, 1000 / 144);
+  drawn = env.get('fillRect') - f0; ticks = Math.round((CC.Main.cam.t - t0) * 60);
+  ok(Math.abs(ticks - 300) <= 1 && Math.abs(drawn - 300) <= 1, '144 Hz: 5 s is still 300 ticks and 300 pictures',
+    ticks + ' ticks, ' + drawn + ' drawn of 720');
+
+  // --- a relayout between ticks is drawn at once, tick or no tick
+  env.win.innerWidth = 1000; env.win.innerHeight = 700;
+  env.fire(env.win, 'resize', {});
+  env.tick(40, 1000 / 120);                        // past the debounce, at 120 Hz
+  const cols = CC.Main.cols;
+  f0 = env.get('fillRect');
+  env.win.innerWidth = 1280; env.win.innerHeight = 800;
+  env.fire(env.win, 'resize', {});
+  let firstDraw = -1;
+  for (let i = 0; i < 60 && firstDraw < 0; i++) {
+    const c0 = CC.Main.cols, d0 = env.get('fillRect');
+    env.tick(1, 1000 / 120);
+    if (CC.Main.cols !== c0) firstDraw = env.get('fillRect') - d0;
+  }
+  ok(CC.Main.cols !== cols && firstDraw === 1, 'the frame a relayout lands on is drawn whether or not a tick was due',
+    'cols ' + cols + ' -> ' + CC.Main.cols + ', drew ' + firstDraw);
+
+  // --- the same size twice is not a relayout at all
+  const cv = env.get('canvas.resize');
+  env.fire(env.win, 'resize', {});
+  env.tick(40);
+  ok(env.get('canvas.resize') === cv, 'a resize event that changes nothing rebuilds nothing', env.get('canvas.resize') - cv);
+  ok(env.errors.length === 0 && env.bounds.length === 0, 'no exceptions or bad draws');
+  return env;
 });
 
 /* ============================================================================================

@@ -79,7 +79,10 @@
 
   /* The one thing this file and surfaces.js MUST agree on, because raycast.js configures only one
    * of them: the config block. Resolved lazily rather than captured, so load order cannot bite. */
-  function cfg() { return CC.Surf ? CC.Surf.cfg : null; }
+  /* Resolved once it exists and then held: CC.Surf.cfg is one object for the life of the page (the
+   * city's painter fills it in place), and this is asked for on every cell. */
+  var CFGP = null;
+  function cfg() { return CFGP || (CFGP = CC.Surf ? CC.Surf.cfg : null); }
 
   /* ---- the key light ------------------------------------------------------------------------------
    * A bearing in the same convention as everything else in the project: yaw 0 faces +z, so the
@@ -1379,6 +1382,21 @@
     return SOUT;
   }
 
+  /* THE BEARING FROM THE SUN IS A FACT ABOUT A COLUMN, and sky() is called once per CELL. The
+   * wrap below is a sin, a cos and an atan2, and the caster walks a whole column of sky at one
+   * `sx` before it moves to the next, so the three of them were being recomputed for every row of
+   * a value that had not changed. Remembered for as long as the column, the scale and the sun all
+   * hold still; the same three inputs give the same number to the bit. */
+  var sbX = NaN, sbK = 0, sbA = 0, sbD = 0;
+  function sunBear(sx, kk) {
+    if (sx !== sbX || kk !== sbK || SUN_AZ !== sbA) {
+      sbX = sx; sbK = kk; sbA = SUN_AZ;
+      var da = sx / kk - SUN_AZ;
+      sbD = Math.atan2(Math.sin(da), Math.cos(da));
+    }
+    return sbD;
+  }
+
   function sky(sx, sy, t) {
     weatherAt(t === undefined ? 0 : t); dayAt(t === undefined ? 0 : t);
     var C = cfg();
@@ -1408,8 +1426,7 @@
      * no term in it moves, ever, for any reason. That is also the physically better answer — the
      * dark-adaptation effect is about the observer, not the sky — and it is what makes this the
      * only painter in the project with no time dependence at all. */
-    var da = sx / kk - SUN_AZ;
-    da = Math.atan2(Math.sin(da), Math.cos(da));
+    var da = sunBear(sx, kk);
     var away = Math.abs(da) / Math.PI;
 
     /* THE F-CORONA. Zodiacal light along the ecliptic is genuinely visible from the lunar surface

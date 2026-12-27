@@ -53,7 +53,7 @@ concatenates them in order and the headless harness `require`s them through a sh
 | `src/world.js` | `CC.World` | the world registry — which world is live, the id/name/alias table, and `inWorld()` |
 | `src/daylight.js` | `CC.Daylight` | the clock: sun altitude and bearing, and the light directions everything reads off them |
 | `src/weather_state.js` | `CC.Weather` | the weather director and one preset table per world; `rel()` is the cross-world quantity |
-| `src/city.js` | `CC.City` | `make(seed)` → heightmap + per-cell district/style/sign metadata, for any world |
+| `src/city.js` | `CC.City` | `make(seed)` → heightmap + per-cell district/style/sign metadata, for any world. `chunk(cx, cz)` hands the caster a 16x16 block of heights to hold for as long as a ray stays inside it |
 | `src/raycast.js` | `CC.Cast` | `render(frame, cam, city)` — fills every cell: façades, floor, sky |
 | `src/surfaces.js` | `CC.Surf` | texture fns: `facade(u,v,cell,dist)`, `floorTex(wx,wz,dist)`, `sky(x,y,t)`; owns `configure`/`cfg`/`fog` for every world and delegates to the other painters through `CC.SURFACES` |
 | `src/surf_west.js` | `CC.SurfWest` | the frontier's `facade` / `floorTex` / `sky`, same signatures |
@@ -62,8 +62,8 @@ concatenates them in order and the headless harness `require`s them through a sh
 | `src/proj.js` | `CC.Proj` | the ONE copy of the element camera — `make()` hands each world-space element file its own basis and the four helpers closed over it |
 | `src/control.js` | `CC.Control` | the walk and the input devices; re-anchors to `city.js`'s route on a rebuild |
 | `src/elements/*.js` | pushes to `CC.ELEMENTS` | ambient systems, see below |
-| `src/render_canvas.js` | `CC.Canvas` | the underlay (`f.under`, one pixel per cell, drawn unsmoothed first), the glyph pass — `drawImage` per cell from the atlas, or on cells of 7 device px and under (`setPixelPath('auto')`, what `main.js` ships) direct pixel writes and one `putImageData`, falling back to drawImage on any context that cannot — and the bloom, which reads the glyph scene only and is sized from the reference cell `dh*frame.D`. **Only DOM-touching module** |
-| `src/main.js` | `CC.Main` | loop, resize, fullscreen, seed in hash, prefers-reduced-motion |
+| `src/render_canvas.js` | `CC.Canvas` | the print, twice over (see *The print* below). The 2D print: the underlay (`f.under`, one pixel per cell, drawn unsmoothed first), the glyph pass — `drawImage` per cell from the atlas, or on cells of 7 device px and under (`setPixelPath('auto')`, what `main.js` ships) direct pixel writes and one `putImageData`, falling back to drawImage on any context that cannot — and the bloom, which reads the glyph scene only and is sized from the reference cell `dh*frame.D`. The GPU print: the same three layers from two per-cell textures, on a WebGL2 canvas laid over the page's own. **Only DOM-touching module** |
+| `src/main.js` | `CC.Main` | loop, resize, fullscreen, seed in hash, prefers-reduced-motion. The loop draws a frame only when a tick advanced the world (or a relayout or rebuild left the glass stale), and snaps a display period within 2% of a multiple or a simple fraction of the tick onto it |
 
 **Painter export keys the engine reads**, all optional, all on the painter's own export (the city's
 on `CC.Surf`, the others on `CC.SURFACES[id]`) — a world is what its painter file says, and core
@@ -92,6 +92,42 @@ glyph layer, byte-for-byte, and the composite's op sequence minus the one underl
 glyph pass on small cells, the bloom sized from `dh*D`, the density LOD in `raycast.js` and
 `main.js`'s cell band all stay, so the browser with the switch off shows this build's glyph layer,
 which is not the pre-HD page.
+
+## The print — one picture, two printers
+
+`CC.Canvas.draw(f)` has two implementations and picks one at boot. Both read the finished frame
+(`ch`/`col`/`lum` and `under`) and nothing else; neither may write it.
+
+- **The GPU print** runs wherever `getContext('webgl2', { failIfMajorPerformanceCaveat: true })`
+  succeeds on a scratch canvas. It uploads the cells as one `cols x rows` RGBA texture and
+  `f.under` as one RGB texture, and draws scene, bloom chain and composite in shaders onto a second
+  canvas inserted directly after `#cc`, the same size, `pointer-events: none`. **The page canvas
+  stays a 2D canvas and stays in the DOM**: a canvas has one context type for life, the input
+  listeners are attached to it, and it is what there is to fall back to.
+- **The 2D print** is everything else, and is the print this file has always described. A lost
+  context, a grid larger than `MAX_TEXTURE_SIZE`, an exception anywhere in the GPU path, or `?gl=0`
+  in the URL puts the page on it for the rest of its life; `draw()` builds the 2D buffers on demand
+  the first time that happens (`setGrid` no longer allocates them when the GPU print is on).
+
+Rules for the print:
+- **They must stay the same picture.** The GPU print takes its glyph coverage from the 2D atlas
+  (with the pixel path's ink compensation baked in at the cell sizes that path would have printed),
+  and repeats the lum floor, the three radii, the 0.55 / 0.85 / 0.95 alphas and the one-tap degraded
+  mode. A change to any of those is a change in two places, and `tools/gpu-print.mjs` is the gate:
+  one deterministic frame through both, mean difference under 1.5 of 255 and at most 0.5% of pixels
+  more than 16 apart (it measures 0.30-0.48 and none).
+- **The bloom reads the scene only** in both, and the underlay is one flat block per cell in both.
+- **The quality ladder never takes a bloom tap from the GPU print.** `main.js` measures the tick,
+  the taps run on the graphics card and cost the tick nothing, so the last rung would be a worse
+  picture for no time back. Columns still go first, as before.
+- **Nothing offline can see the GPU print.** `tools/domshim.cjs`'s canvas answers `webgl2` with
+  null, which is correct — the shim is the 2D print's test — so `gpu-print.mjs` needs a real
+  Chromium with hardware GL. One trap when driving the page from a script: a headless Chromium
+  started WITHOUT `--enable-gpu` can still hand out a hardware WebGL context while compositing in
+  software. The GPU print starts there, every frame is read back for the compositor, and an NVIDIA
+  driver says so in the console ("GPU stall due to ReadPixels", four times, as warnings). That is
+  the harness, not the page: launch with `--enable-gpu --use-angle=gl`, or add `?gl=0` to test the
+  2D print.
 
 ## The palette — 21 swatches, two ladder entries each
 
@@ -234,6 +270,21 @@ Rules for the clock:
   byte-comparison of three fixtures before and after is what caught it, and that comparison is the
   standing procedure here.
 
+Rules for a memo in the frame path, written down because four went in at once (the fog ramp's
+last distance, the sun bearing of a sky column, the facade's per-bay rolls, the caster's held map
+block) and the way one goes wrong is silent:
+- **The key is everything the cached value was computed from**, compared by value, and a hit must
+  return the number the uncached line would have — same inputs, same expression. A key that leaves
+  one input out is right until two calls differ only in that input, and nothing reports it.
+- **Whatever can change an input without changing the key drops the memo.** `fog()`'s is cleared in
+  `refog()`, the only place its three parameters move; the painter caches keyed on `t` are cleared
+  when the bound painter changes, because a rebuild restarts `t`.
+- **It is proven against the tree it replaced**, not argued: `tools/fixtures.sh --diff` for the
+  frames and `tools/paint-digest.cjs` for the painters, both byte for byte.
+- Prefer integers and typed arrays across a call the engine will not inline. A double argument or
+  return there is boxed on the heap: `raycast.js`'s floor row took nine of them per cell (1.3 MB of
+  garbage a frame) until its column terms moved into a `Float64Array`.
+
 Rules for elements:
 - **Never** write to the typed arrays directly; always go through `CC.put`, which honours `frame.dist`.
 - Must be allocation-free in `update`/`draw` (pre-allocate in `init`) — this runs 60×/sec.
@@ -281,6 +332,14 @@ hot 3.5-5%, and a daylight frame is not expected to meet the first — see the R
 what each world actually measures at each hour. The first is a direction at night, not a line every
 world clears: in that table the frontier (40.9% at seed 42) and Edo (37.1% at seed 42) run over it
 after dark, and so does the city itself at seed 7 (32.6%).
+
+Before the gates, for any change that is not MEANT to move a frame — a refactor, a memo, an
+optimisation: `tools/fixtures.sh <dir>` on the tree you started from and on the tree you changed,
+then `tools/fixtures.sh --diff`, and for a painter `node tools/paint-digest.cjs <world>` on both.
+Seventy frames and 1.2 million painter calls per world, byte for byte. A change that passes both has
+not moved f.lum, so by construction it cannot move a gate either — which is not a reason to skip
+them, only the reason they will agree. And for anything in `render_canvas.js`:
+`PLAYWRIGHT=... node tools/gpu-print.mjs`, which holds the GPU print to the 2D print in a browser.
 
 The gates, in the order they are worth running: `node build.js`, `node tools/domshim.cjs`,
 `node tools/flicker-rate.cjs`, `node tools/lightning-rate.cjs`, `node tools/west-flicker.cjs 4`,

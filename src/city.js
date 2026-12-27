@@ -1646,6 +1646,10 @@
       seed: S,
       startX: RX[0], startZ: RZ[0],
       height: height, cell: cell, camera: camera,
+      /* The 16x16 block a cell lives in, by block index — for the caster, which asks for a height
+       * at every cell of every ray and can hold a block for as long as its ray stays inside it
+       * (`h` is the block's heights, row-major, 16 to a row). Read-only to callers. */
+      chunk: chunkAt,
       nearestRouteS: nearestRouteS, ensureRoute: ensureRoute,
       districtAt: districtOf, DISTRICTS: DIST,
       isStreet: function (gx, gz) { return height(gx, gz) <= 0; },

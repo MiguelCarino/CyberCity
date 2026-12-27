@@ -19,6 +19,7 @@
   var cam = { x: 0, z: 0, yaw: 0, eyeY: 1.7, fov: 1.25, horizon: 0, t: 0, cellAspect: ASPECT };
   var els = [], cols = 0, rows = 0;
   var simT = 0, acc = 0, last = 0, running = false;
+  var stale = 1;                     // the glass does not show the current state; see tick
   var zoom = 1;                      // adaptive column pressure; 1 = full detail (see adapt)
 
   /* ---- seed ----------------------------------------------------------------------------------
@@ -107,6 +108,7 @@
     return (w > 0 && h > 0) ? [w, h] : [window.innerWidth, window.innerHeight];
   }
 
+  var laidW = -1, laidH = -1, laidDpr = 0;   // what the last layout was fitted to; see onResize
   function layout() {
     var sz = stageSize();
     var vw = Math.max(sz[0] || 320, 200);
@@ -114,6 +116,7 @@
     /* Capped at 2. A phone at dpr 3 would triple the fill rate of the bloom taps to sharpen glyphs
      * that are already sub-pixel-crisp at 2, and the bloom is where the frame budget goes. */
     var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    laidW = sz[0]; laidH = sz[1]; laidDpr = window.devicePixelRatio || 1;
 
     var dw = Math.max(4, Math.round(cellCSS(vw) * dpr));
     var dh = Math.max(7, Math.round(dw / ASPECT));
@@ -133,7 +136,7 @@
     if (c < MINC) c = MINC;
     var r = Math.max(MINR, Math.ceil(vh * dpr / dh));
 
-    cols = c; rows = r;
+    cols = c; rows = r; stale = 1;
     calm = nowMs() + 1000;            // see adapt: a relayout's own cost is not the frame's
     CC.Canvas.setGrid(cols, rows, dw, dh, dpr);
     frame = CC.makeFrame(cols, rows);
@@ -198,7 +201,7 @@
     for (q = 0; q < rank.length; q++) els.push(seq[rank[q]]);
     for (var i = 0; i < els.length; i++)
       if (els[i].init) els[i].init(city, rng, { cols: cols, rows: rows });
-    simT = 0; acc = 0;
+    simT = 0; acc = 0; stale = 1;
   }
 
   function step(dt, t) {
@@ -249,7 +252,9 @@
    * pass does not scale at all (the pixel path). So columns go first, in two rungs — zoom 1.25 and
    * 1.5, which at 1920 is 320 -> 240 -> 192 — because a coarser grid is still the same picture and
    * a missing glow is a different one. Bloom drops to one tap only once the grid is as coarse as the
-   * band allows. Recovery climbs back the same ladder in reverse, one rung per six sustained good
+   * band allows — and never on the GPU print (render_canvas.js), where the taps run on the graphics
+   * card and cost this clock nothing: giving them up there would be a worse picture for no time
+   * back. Recovery climbs back the same ladder in reverse, one rung per six sustained good
    * seconds, so a one-off GC pause cannot make the frame breathe in and out of detail.
    *
    * The six seconds are not enough on their own. A machine that holds 240 columns at 10 ms and
@@ -292,7 +297,7 @@
     if (ema > 26) {
       goodSince = 0;
       if (!badSince) badSince = now;
-      else if (now - badSince > 1200 && lv < 3) {
+      else if (now - badSince > 1200 && lv < (CC.Canvas.gpu ? 2 : 3)) {
         badSince = now;
         hold = now - upAt < 12000 && lv === upLv ? Math.min(hold * 2, 48000) : now - upAt > 60000 ? 6000 : hold;
         rung(1);
@@ -321,6 +326,18 @@
     /* A backgrounded tab hands back a gap of minutes. Fast-forwarding it would burn hundreds of
      * ticks on a frame nobody saw, so time simply did not pass while you were away. */
     if (dt > 0.25) dt = 0.25;
+    /* A DISPLAY'S OWN PERIOD IS SNAPPED ONTO THE TICK IT IS A MULTIPLE OR A FRACTION OF. The
+     * accumulator below turns frame time into whole 1/60 s ticks, and on a 60 Hz panel frame time is
+     * 16.6 or 16.7 ms by turns — never exactly a tick. So the remainder crept, and every few seconds
+     * a frame arrived a hair short: zero ticks that frame (the same picture drawn twice) and two the
+     * next (one picture skipped), which in a slow steady walk is a visible hitch with nothing behind
+     * it but arithmetic. Within 2% of 60, 120, 180 or 240 Hz — or of a whole number of ticks, for a
+     * 30 Hz panel or a frame that ran long — the gap is taken as exactly what it is trying to be.
+     * 59.94 Hz therefore walks a thousandth slow, which nobody can see; a 75 or 144 Hz panel is not
+     * near any of them and keeps the plain accumulator, whose uneven cadence is the true one there. */
+    var q = dt / STEP, m = Math.round(q), k = Math.round(1 / q);
+    if (m >= 1 && Math.abs(q - m) < 0.02 * m) dt = m * STEP;
+    else if (k >= 2 && k <= 4 && Math.abs(1 / q - k) < 0.02 * k) dt = STEP / k;
     /* Reduced motion does not mean a frozen picture — a still would lose the piece entirely. It
      * means the same walk at roughly a third the pace; the elements damp themselves on top. */
     if (CC.reducedMotion) dt *= 0.35;
@@ -331,11 +348,24 @@
      * called, so control.js gets its ticks at the usual rate and the look keeps its smoothing;
      * only the clock the world is a function of stops. */
     var frozen = !!(CC.Control && CC.Control.paused);
-    while (acc >= STEP && n < 5) { if (!frozen) simT += STEP; step(STEP, simT); acc -= STEP; n++; }
-    if (n === 5) acc = 0;             // cannot catch up; drop the debt rather than spiral
+    /* The comparison is a billionth of a second generous, so three thirds of a tick (a 180 Hz
+     * panel) are a tick even when their floating-point sum lands an ulp under one. */
+    while (acc >= STEP - 1e-9 && n < 5) { if (!frozen) simT += STEP; step(STEP, simT); acc -= STEP; n++; }
+    if (n === 5 || acc < 0) acc = 0;  // cannot catch up; drop the debt rather than spiral
 
-    render(simT);
-    adapt(nowMs() - t0, now);
+    /* DRAWN ONLY WHEN IT WOULD BE A DIFFERENT PICTURE. A frame is a pure function of the state the
+     * ticks above advance, so a display frame with no tick in it re-rendered the previous picture
+     * from scratch — cast, forty elements, the print — to put the identical pixels back: every
+     * other frame on a 120 Hz panel, three in five at 144 Hz (which cannot hold a 10 ms render at
+     * all and was really running at 72), and two in three under reduced motion. `stale` is the one
+     * other reason to draw: the grid or the world was just rebuilt and the glass is showing the
+     * old one. The quality ladder is fed only by frames that were actually rendered, or a skipped
+     * frame's zero would read as a fast machine. */
+    if (n > 0 || stale) {
+      stale = 0;
+      render(simT);
+      adapt(nowMs() - t0, now);
+    }
   }
 
   /* ---- DOM plumbing --------------------------------------------------------------------------
@@ -364,7 +394,19 @@
     window.clearTimeout(rzT);
     /* Debounced: a desktop window drag fires this dozens of times a second and each one
      * reallocates the frame, every bloom buffer and the whole glyph atlas. */
-    rzT = window.setTimeout(function () { layout(); }, 180);
+    rzT = window.setTimeout(function () {
+      /* ONLY IF SOMETHING ACTUALLY MOVED. A ResizeObserver reports its target once when it is
+       * first observed, so every page load ran a second full layout 180 ms after the first one:
+       * a new frame, a new scene canvas, three new bloom buffers and the glyph coverage read back
+       * off the atlas again — which is also where Chromium's "multiple readback operations"
+       * console warning came from, on a page whose claim is a quiet console. The navbar's own
+       * event fires on every show and hide as well, including the ones that change nothing here.
+       * The stage's size and the device pixel ratio are everything a layout is a function of
+       * (the quality ladder calls layout() itself), so the same three numbers are the same grid. */
+      var sz = stageSize();
+      if (sz[0] === laidW && sz[1] === laidH && (window.devicePixelRatio || 1) === laidDpr) return;
+      layout();
+    }, 180);
   }
 
   function goFullscreen() {

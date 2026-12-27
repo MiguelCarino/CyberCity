@@ -355,7 +355,7 @@ It plays itself, so all of this is optional.
 | `Shift` | run |
 | `C` | crouch |
 | scroll wheel | zoom |
-| `Tab` | take the controls / give them back |
+| `Tab` | take the controls / give them back (`Shift`+`Tab` moves focus to the page's own buttons instead) |
 | `Esc` | give them back |
 | `P` or `Space` | photo mode — freezes the world, you can still look and move (also the Pause button in the top bar) |
 | `1` `2` `3` `4` | world: CyberCity, Frontier, Moonwalk, Edo (gamepad: `Y` / triangle cycles) |
@@ -387,6 +387,15 @@ a control — so on a phone the other three worlds are reached by their URLs, `#
 
 Gamepads work too, and a pad is the one input device other than a keyboard that can reach the
 other worlds: **Y** (triangle) cycles through them.
+
+A note on who is driving, because four of these rules were bugs once. `Shift` is a modifier: on its
+own it changes nothing, so reaching the weather through `Shift`+`3` no longer stops the walk for
+fifteen seconds. A key that is *held* keeps the camera yours for as long as it is down, whether or
+not the keyboard is still sending repeats for it — and only a drive key's repeat counts as driving,
+so holding `Esc` hands the walk back and it stays handed back, including when the `W` you were
+holding comes up afterwards. The wheel zooms the city only when it is over the city: scrolling the
+help or the About window does not. And `Tab` is the browser's whenever focus is already in the
+navbar or a dialog, so the page's buttons can be reached and walked from the keyboard.
 
 The URL carries the world and the seed — `#42` for a city, `#west/42`, `#moon/42` or `#japan/42`
 for the same seed elsewhere — so a place you liked is a link you can send. The bare `#seed=42` form
@@ -524,6 +533,9 @@ py -m pip install pillow numpy
 Open `index.html` — over `file://` or any static server, as long as the `w/` folder sits next to
 it. That is the whole thing.
 
+Add `?gl=0` to the address to keep the page on its 2D canvas print (see *The print, twice* below);
+there is no other switch.
+
 To rebuild it from `src/`:
 
 ```
@@ -576,6 +588,66 @@ blended by the clock, then a gamma lift, a knee and a shoulder rolloff, bucketed
 the difference between a frame that is technically correct and one that reads as a photograph of a
 dark street, and most of the tuning in this repo is about it.
 
+## The print, twice
+
+Getting a frame onto glass has two implementations, and which one runs is decided once, at boot.
+
+**On the graphics card**, wherever the browser has a hardware WebGL2 context to give. A frame is not
+two million pixels of information: it is `cols x rows` cells of glyph, swatch and brightness, plus
+one colour per cell of underpainting. Those two small grids go up as textures (125 KB and 94 KB at
+1920x1080), a fragment shader looks each pixel's cell up and then that glyph's coverage in the
+atlas, the bloom is the same half / quarter / eighth chain as separable Gaussian passes, and one
+last shader adds underlay, scene and taps. It draws on a second canvas laid exactly over the first,
+which takes no pointer events, so the input code never knows.
+
+**On the 2D canvas**, everywhere else — software GL (refused on purpose: it is slower than the 2D
+print it would replace), a browser with no WebGL2, the fake DOM the offline shim runs, `?gl=0`, or
+a context the GPU process took away mid-walk, which hands the picture back from the next frame
+without a flicker of console. This is the print the page always had: a glyph atlas blitted per
+cell, or on small cells direct pixel writes and one `putImageData`, then three filtered draws.
+
+They are the same picture. `tools/gpu-print.mjs` renders one deterministic frame through both and
+compares them level for level, on the three layouts that exercise the three ways the 2D print can
+print: mean difference **0.30-0.48 of 255**, worst pixel 9-16, no pixel in a thousand more than 16
+apart. What differs is the halo, by a level or two — an exact Gaussian and a B-spline upsample
+against whatever the engine's `ctx.filter` does.
+
+The reason it exists is time. At 1920x1080 the 2D print was writing about two million pixels in
+script and uploading an 8 MB image every frame: a fifth of the main thread (12.8% in the pixel
+writes and 8.2% in `putImageData`, sampled in Chromium with canvas acceleration on). With the
+frame-path work that went in beside it — the underpainting on scalars, the fog ramp, sky bearing
+and facade bays remembered instead of recomputed, the caster holding its map block — the tick at
+1920x1080 (320x98 cells, a Ryzen 5900X, Chromium 159, each world's first six seconds) went:
+
+| | before, mean / p95 | after, mean / p95 |
+|---|---|---|
+| **CyberCity** | 12.1 / 13.2 ms | 9.4 / 10.5 ms |
+| **Frontier** | 11.0 / 11.9 ms | 7.9 / 8.6 ms |
+| **Moonwalk** | 13.4 / 15.5 ms | 9.3 / 10.4 ms |
+| **Edo** | 12.1 / 13.6 ms | 8.3 / 9.1 ms |
+
+That machine held sixty frames a second both times at that size; the margin is the point, because
+the quality ladder gives columns away when the tick's average passes 26 ms, and a machine half as
+fast was standing on that line. Where the 2D print was at its worst it did not hold them even
+there. On a cell too big for the pixel path every glyph is its own `drawImage`, and those are the
+layouts a high-density screen gets — the city again, same machine:
+
+| | before, mean / p95 | after, mean / p95 |
+|---|---|---|
+| 1280x800 at device pixel ratio 2 (2561x1610 canvas, 13 px cells) | 20.7 / 23.4 ms, **47 fps** | 5.8 / 7.0 ms, 60 fps |
+| a 390x844 phone at ratio 3 (780x1584 canvas, 10 px cells) | 13.0 / 15.2 ms | 3.9 / 4.9 ms |
+
+None of the frame-path work moved a cell: all seventy fixtures, 1.2 million painter calls per
+world and all twenty-eight gate logs are byte-identical to the tree before it.
+
+Two things about the loop changed with it and are worth a sentence each. A frame is **drawn only
+when the world has moved**: the simulation runs in whole 1/60 s ticks, and a display frame with no
+tick in it used to re-render the previous picture from scratch — every other frame at 120 Hz, two
+in three under reduced motion. And a display's own period is **snapped onto the tick** it is a
+multiple or a fraction of, because 16.6 and 16.7 ms by turns is never exactly a sixtieth and the
+remainder used to creep until one frame got no tick and the next got two: with timestamps wobbling
+the way real ones do, 352 frames in 600 before, none after.
+
 ## The underpainting
 
 Under the glyphs sits one more layer: one RGB value per **cell**, `f.under`, written by
@@ -621,7 +693,10 @@ Everything here runs without a browser, which is how the thing gets verified at 
 | `tools/canal-flicker.cjs` | the same, for Edo's canal — pins the camera **on the water**, which the gate above structurally cannot do |
 | `tools/road-flicker.cjs` | the same, for the standing water on Edo's road — walks clear of the channel, scores only floor cells, and runs the wet presets, because the puddle field is only there when the world is wet |
 | `tools/sakura-flicker.cjs` | the same, for the cherry — **walks** until the element's own cells PRINT in the frame, then pins, and scores only those cells. `[seconds] [element] [--cells=n] [--time=]`, and a verdict is only taken at the 10 s reference window. Run it twice: `10` for the crown and `10 jp-blossom --cells=4` for the drift |
-| `tools/domshim.cjs` | runs the built page against a fake DOM — boot, resize, input, worlds, tab loss |
+| `tools/domshim.cjs` | runs the built page against a fake DOM — boot, resize, input, worlds, tab loss, held and released keys, the loop's cadence at 60 / 120 / 144 Hz. It is the 2D print it tests: the fake canvas has no WebGL |
+| `tools/gpu-print.mjs` | the GPU print against the 2D print: one deterministic frame through both, compared level for level at three layouts, then resize, world switches and a lost context. The one tool that needs a browser — `PLAYWRIGHT=/path/to/playwright/index.mjs`, and a Chromium with hardware GL (it exits 3, NOT APPLICABLE, without one) |
+| `tools/fixtures.sh` | the standing fixture set: 70 frames across the four worlds rendered into a directory, and `--diff a b` to byte-compare two of them. Run it before and after anything that is not meant to move a frame |
+| `tools/paint-digest.cjs` | one SHA-256 of what a world's painter returns over 1.2 million calls made the way the caster makes them — the check for a painter refactor, which a fixture cannot give because a frame only holds the cells its pose puts on screen |
 
 The renderer is deterministic: the same seed and frame give a byte-identical picture in a browser
 and in `headless.cjs`, which is what makes any of the above worth running.
