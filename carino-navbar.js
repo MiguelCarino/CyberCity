@@ -276,7 +276,7 @@
     + '#carinoNav .cn-more-menu[hidden]{display:none;}'
     + '#carinoNav .cn-more-menu .cn-actions{flex-wrap:wrap;overflow:visible;gap:8px;}'
     // the Slash: the last button, a 22 px glyph without colour; its badge (a dot or the count) on its upper right
-    + '#carinoNav .cn-slash{position:relative;width:40px;height:40px;color:var(--cn-text);}'
+    + '#carinoNav .cn-slash{position:relative;width:44px;height:44px;color:var(--cn-text);}'
     + '#carinoNav .cn-slash svg.cn-slash-g{width:22px;height:22px;overflow:visible;flex:none;}'
     + '#carinoNav .cn-slash[data-state="idle"]{color:var(--cn-muted);}'
     + '#carinoNav .cn-slash[data-dnd="true"]{color:var(--cn-muted);}'
@@ -1216,10 +1216,32 @@
   // stay in this browser (localStorage carino-slash-feed). <meta name="carino:notices" content="off"> leaves a page
   // out; content="<url>" reads another file (a test). A site whose policy refuses the address just shows none.
   var FEED_KEY = 'carino-slash-feed';
+  // Whether the page's own Content-Security-Policy (its <meta>) lets it fetch url: a strict page (connect-src
+  // 'none' or 'self') is left alone, so it reports no violation. A policy sent as a header can't be read here;
+  // such a page just fails the fetch quietly.
+  function policyAllows(url) {
+    var u;
+    try { u = new URL(url, location.href); } catch (e) { return false; }
+    return Array.prototype.every.call(document.querySelectorAll('meta[http-equiv]'), function (m) {
+      if (!/^content-security-policy$/i.test(m.getAttribute('http-equiv'))) return true;
+      var p = ';' + (m.getAttribute('content') || '');
+      var d = /;\s*connect-src\s+([^;]*)/i.exec(p) || /;\s*default-src\s+([^;]*)/i.exec(p);
+      if (!d) return true;
+      return d[1].trim().split(/\s+/).some(function (s) {
+        var w = /^https?:\/\/\*\.([^/]+)/i.exec(s);
+        if (s === '*' || s === u.protocol) return true;
+        if (/^'self'$/i.test(s)) return u.origin === location.origin;
+        if (w) return u.protocol === 'https:' && (u.hostname === w[1] || u.hostname.slice(-w[1].length - 1) === '.' + w[1]);
+        if (!/^https?:\/\//i.test(s)) return false;
+        return s.replace(/\/$/, '') === u.origin || (/\/$/.test(s) ? (u.origin + u.pathname).indexOf(s) === 0 : u.origin + u.pathname === s);
+      });
+    });
+  }
   var FEED_LINE = 'Shows the offers and news Carino publishes: it reads them from shop.carino.systems every few minutes, the same file for everyone.';
   var FEED = (function () {
     var m = (document.querySelector('meta[name="carino:notices"]') || {}).content || '';
     var url = m === 'off' ? '' : /^(https:\/\/|\/)/.test(m) ? m : 'https://shop.carino.systems/notices.json';
+    if (url && !policyAllows(url)) url = '';   // a page whose policy refuses the address is not asked to
     var o = {};
     try { o = JSON.parse(localStorage.getItem(FEED_KEY) || '{}') || {}; } catch (e) { o = {}; }
     return { url: url, ok: false, at: o.at || 0, last: o.last || [], read: o.read || {}, gone: o.gone || {}, ids: [] };
