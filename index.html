@@ -38,6 +38,8 @@
   // White & Gold: Colourful with a variant, always light (carino-theme.css)
   d.setAttribute('data-carino-theme', t === 'white' ? 'color' : t);
   if (t === 'white') { d.setAttribute('data-carino-variant', 'white'); if (d.getAttribute('data-theme') !== 'light') { d.setAttribute('data-theme', 'light'); d.setAttribute('data-carino-light', ''); } }
+  // Colour vision (the Slash's Settings, Accessibility): status colours for red-green or blue-yellow readers
+  try { var cv = (document.cookie.match(/(?:^|;\s*)carino-cvd=(rg|by)(?:;|$)/) || [])[1] || localStorage.getItem('carino-cvd'); if (cv === 'rg' || cv === 'by') d.setAttribute('data-carino-cvd', cv); } catch (e) {}
   var dark = d.getAttribute('data-theme') !== 'light' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches;
   var meta = document.getElementById('carinoThemeColor');
   if (meta) meta.content = t === 'gold' ? '#050505' : t === 'white' ? '#ffffff' : (dark ? '#0e1420' : '#eef3fc');

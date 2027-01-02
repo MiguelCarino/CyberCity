@@ -140,6 +140,16 @@
   --ct-scroll:        #d6d0c4;
   --ct-hero-text:     linear-gradient(130deg,#c26a06 0%,#b45309 55%,#92400e 100%);
   --ct-term-bg: #faf8f3;
+  /* Status (2027-01-02): the gold is the warning colour, as in Gold & Black; the other three keep 25 ΔE
+     from every other and 20 from the gold in every view, tritanopia included (DESIGN.md). */
+  --ok:   #05717e;
+  --warn: #8a5300;
+  --err:  #6d0821;
+  --info: #41227c;
+  --ct-ok-bg:   #e6f1f2; --ct-ok-line:   #a8cdd2;
+  --ct-warn-bg: #f3eee6; --ct-warn-line: #d6c3a6;
+  --ct-err-bg:  #f0e6e9; --ct-err-line:  #cca9b1;
+  --ct-info-bg: #ece9f2; --ct-info-line: #bcb2d1;
   color-scheme: light;
 }
 /* the one primary: the brand gold, filled, near-black on it */
@@ -209,6 +219,18 @@
     --ct-map-label: #ffffff; --ct-map-halo: #0e1420;
 
     color-scheme: dark;
+  }
+  /* Colour vision, red-green (the Slash's Settings, Accessibility; DESIGN.md): the four kept further apart
+     without red or green cones. Blue-yellow keeps Colourful dark's own, already 25 ΔE apart there. */
+  :root[data-carino-theme="color"][data-carino-cvd="rg"]:not([data-theme="light"]):not([data-carino-variant="white"]) {
+    --ok:   #1dfad6;
+    --warn: #f7b01a;
+    --err:  #f37e60;
+    --info: #7b9dff;
+    --ct-ok-bg:   rgba(29,250,214,0.10);  --ct-ok-line:   rgba(29,250,214,0.42);
+    --ct-warn-bg: rgba(247,176,26,0.10);  --ct-warn-line: rgba(247,176,26,0.40);
+    --ct-err-bg:  rgba(243,126,96,0.12);  --ct-err-line:  rgba(243,126,96,0.45);
+    --ct-info-bg: rgba(123,157,255,0.10); --ct-info-line: rgba(123,157,255,0.45);
   }
 }
 
