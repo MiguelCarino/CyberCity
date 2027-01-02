@@ -1,5 +1,5 @@
 /* ============================================================
-   carino-theme.css — the Colourful theme and the theme switch.
+   carino-theme.css — the Colourful and White & Gold themes and the theme switch.
    Link it AFTER carino-ui.css (and after a site's own sheet); load
    carino-theme.js for the switch. Nothing here applies until <html>
    carries data-carino-theme="color", so a missing attribute (no JS, a
@@ -9,6 +9,10 @@
      <html data-carino-theme="color">   Colourful — light; a dark variant
                                          follows prefers-color-scheme, and
                                          <html data-theme="light"> opts out
+     <html data-carino-theme="color" data-carino-variant="white" data-theme="light">
+                                        White & Gold (2027-01-01) — Colourful
+                                         with Carino's gold, always light;
+                                         stored as "white"
 
    Three layers:
      1. carino-ui.css's own tokens remapped (--bg, --accent, --text …), so
@@ -103,6 +107,47 @@
 
   color-scheme: light;
 }
+
+/* ---------- tokens: White & Gold (2027-01-01) ----------
+   A variant of Colourful: <html data-carino-theme="color" data-carino-variant="white" data-theme="light">
+   (carino-theme.js and the head snippet set all three), so every Colourful rule applies and these win by
+   specificity, with Carino's gold in place of its blue: white paper, near-black ink, a deep gold for gold text and links (6.3:1 on white), the brand gold as
+   the fill of the one primary button (near-black on it, 9.1:1). Always light: no dark variant follows the system. */
+:root[data-carino-theme="color"][data-carino-variant="white"] {
+  --bg:            #ffffff;
+  --bg-elev:       #f5f4f0;   /* wells: inputs, code, sketches */
+  --bg-card:       #ffffff;
+  --accent:        #8a5300;   /* gold deepened for text on white (6.3:1; 5.7:1 on the well) */
+  --accent-faint:  rgba(234,179,8,0.10);
+  --accent-glow:   rgba(234,179,8,0.24);
+  --accent-dim:    rgba(138,83,0,0.34);
+  --border:        #e7e3da;
+  --border-hv:     #8a5300;
+  --text:          #1c1917;   /* 17.5:1 */
+  --text-sec:      #44403c;   /* 10.3:1 */
+  --text-muted:    #6b645c;   /*  5.8:1 on white, 5.3:1 on the well */
+  --stage-grad:    radial-gradient(760px 340px at 18% -14%, rgba(234,179,8,0.16) 0%, transparent 70%),
+                   linear-gradient(180deg,#fffcf2 0%,#ffffff 100%);
+  --gold-text:     linear-gradient(130deg,#c26a06 0%,#b45309 55%,#92400e 100%);
+  --ct-on-accent:     #1c1917;   /* on the brand gold fill */
+  --ct-accent-strong: #ca8a04;
+  --ct-tonal:         #fef3c7;
+  --ct-on-tonal:      #5c3d02;
+  --ct-hover:         rgba(28,25,23,0.06);
+  --ct-cover:         #faf7ee;
+  --ct-glass:         rgba(255,255,255,0.9);
+  --ct-scrim:         rgba(28,25,23,0.32);
+  --ct-scroll:        #d6d0c4;
+  --ct-hero-text:     linear-gradient(130deg,#c26a06 0%,#b45309 55%,#92400e 100%);
+  --ct-term-bg: #faf8f3;
+  color-scheme: light;
+}
+/* the one primary: the brand gold, filled, near-black on it */
+:root[data-carino-theme="color"][data-carino-variant="white"] .btn-primary,
+:root[data-carino-theme="color"][data-carino-variant="white"] .cs-btn.primary,
+:root[data-carino-theme="color"][data-carino-variant="white"] .toggle-btn.active { background: #eab308; border-color: #eab308; color: var(--ct-on-accent); }
+:root[data-carino-theme="color"][data-carino-variant="white"] .btn-primary:hover,
+:root[data-carino-theme="color"][data-carino-variant="white"] .cs-btn.primary:hover { background: var(--ct-accent-strong); border-color: var(--ct-accent-strong); color: var(--ct-on-accent); }
 
 /* ---------- tokens: Colourful dark ---------- */
 @media (prefers-color-scheme: dark) {
@@ -305,6 +350,12 @@
 :root[data-carino-theme="color"] #carinoNav .cn-more-menu { background: var(--bg-card); border-color: var(--border); box-shadow: var(--ct-shadow-3); }
 :root[data-carino-theme="color"] #carinoNav .cn-help { background: var(--ct-scrim); }
 :root[data-carino-theme="color"] #carinoNav .cn-help-card { background: var(--bg-card); border-color: var(--border); box-shadow: var(--ct-shadow-3); }
+/* the Slash (carino-navbar.js, 2027-01-01): its ink and badge follow the page */
+:root[data-carino-theme="color"] #carinoNav .cn-slash { color: var(--text); }
+:root[data-carino-theme="color"] #carinoNav .cn-slash[data-state="idle"],
+:root[data-carino-theme="color"] #carinoNav .cn-slash[data-dnd="true"] { color: var(--text-muted); }
+:root[data-carino-theme="color"] #carinoNav .cn-slash-n { background: var(--text); color: var(--bg-card); }
+:root[data-carino-theme="color"] #carinoNav .cn-set-h { color: var(--accent); }
 :root[data-carino-theme="color"] #carinoNav .cn-way { background: var(--bg-elev); }
 :root[data-carino-theme="color"] #carinoNav .cn-ab-page { background: color-mix(in srgb, var(--accent) 12%, transparent); border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
 :root[data-carino-theme="color"] #carinoNav .cn-way:hover,
@@ -414,6 +465,9 @@
   .ct-switch:hover .ct-switch-color { display: block; }
   :root[data-carino-theme="color"] .ct-switch:hover .ct-switch-color { display: none; }
   :root[data-carino-theme="color"] .ct-switch:hover .ct-switch-gold { display: block; }
+  /* White & Gold goes on to Colourful: its hover shows the coloured mark still */
+  :root[data-carino-theme="color"][data-carino-variant="white"] .ct-switch:hover .ct-switch-color { display: block; }
+  :root[data-carino-theme="color"][data-carino-variant="white"] .ct-switch:hover .ct-switch-gold { display: none; }
 }
 
 /* the switch itself: a circle of the new theme grows out of the mark

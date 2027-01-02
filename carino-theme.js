@@ -1,6 +1,8 @@
 /* ============================================================
-   carino-theme.js — the theme switch: Gold & Black (default) and
-   Colourful. Pairs with carino-theme.css.
+   carino-theme.js — the theme switch: Gold & Black (default), White &
+   Gold (2027-01-01) and Colourful. Pairs with carino-theme.css. The mark
+   goes round the three in that order; the navbar's Settings tab picks one
+   directly.
 
      <script src="carino-theme.js" data-mark="marks/branding.svg"
              data-mark-color="marks/branding-color.svg" defer></script>
@@ -12,7 +14,7 @@
    without editing carino-navbar.js.
 
    Persistence (identical to software.carino.systems):
-     ?theme=gold|color (also colour) > carino-theme cookie > localStorage
+     ?theme=gold|white|color (also colour) > carino-theme cookie > localStorage
      > gold. The cookie is Path=/, a year, SameSite=Lax, Secure on https,
      and Domain=.carino.systems only on that domain, so a choice made on
      one subdomain carries to the others. ?theme= is for that visit only;
@@ -40,7 +42,27 @@
     return OWN[lang] || key;
   }
 
-  function current() { return root.getAttribute('data-carino-theme') === 'color' ? 'color' : 'gold'; }
+  var THEMES = ['gold', 'white', 'color'];   // the order the mark goes round them
+  function pick(v) { return v === 'colour' ? 'color' : THEMES.indexOf(v) >= 0 ? v : null; }
+  // White & Gold is Colourful with a variant, always light (carino-theme.css): on <html>
+  // data-carino-theme="color" data-carino-variant="white" data-theme="light"
+  function current() {
+    var t = pick(root.getAttribute('data-carino-theme')) || 'gold';
+    return t === 'color' && root.getAttribute('data-carino-variant') === 'white' ? 'white' : t;
+  }
+  // a page's own data-theme="light" stays; only the one White & Gold added goes with it
+  function paintAttrs(t) {
+    root.setAttribute('data-carino-theme', t === 'white' ? 'color' : t);
+    if (t === 'white') {
+      if (root.getAttribute('data-carino-variant') !== 'white' && root.getAttribute('data-theme') !== 'light') {
+        root.setAttribute('data-theme', 'light'); root.setAttribute('data-carino-light', '');
+      }
+      root.setAttribute('data-carino-variant', 'white');
+    } else {
+      root.removeAttribute('data-carino-variant');
+      if (root.hasAttribute('data-carino-light')) { root.removeAttribute('data-theme'); root.removeAttribute('data-carino-light'); }
+    }
+  }
   // The theme a click asked for while its View Transition has not painted it
   // yet, so a quick second click toggles from there instead of being lost.
   var pending = null;
@@ -60,27 +82,26 @@
   }
   function paintMeta(t) {
     var meta = document.getElementById(META_ID);
-    if (meta) meta.content = t === 'gold' ? '#050505' : (isDark() ? '#0e1420' : '#eef3fc');
+    if (meta) meta.content = t === 'gold' ? '#050505' : t === 'white' ? '#ffffff' : (isDark() ? '#0e1420' : '#eef3fc');
   }
 
   function labelSwitch(btn) {
     if (!btn) return;
-    // A switch: on means Colourful. Hovering shows the other theme's mark,
-    // so the name only has to say what it does.
-    btn.setAttribute('aria-checked', current() === 'color' ? 'true' : 'false');
+    // A button that goes on to the next theme; hovering shows its mark, so
+    // the name only has to say what it does.
     btn.setAttribute('aria-label', label());
     btn.title = label();
   }
 
   function apply(t) {
-    root.setAttribute('data-carino-theme', t);
+    paintAttrs(t);
     paintMeta(t);
     labelSwitch(document.getElementById('ctSwitch'));
     try { window.dispatchEvent(new CustomEvent('carino:themechange', { detail: { theme: t } })); } catch (e) {}
   }
 
   function toggle(btn) {
-    var next = (pending || current()) === 'gold' ? 'color' : 'gold';
+    var next = THEMES[(THEMES.indexOf(pending || current()) + 1) % THEMES.length];
     pending = null;
     remember(next);
     // A ?theme= review link has done its job; drop it so a reload keeps the
@@ -123,7 +144,6 @@
     btn.type = 'button';
     btn.id = 'ctSwitch';
     btn.className = 'ct-switch';
-    btn.setAttribute('role', 'switch');
     // the site's mark in both colourings; CSS shows the current theme's,
     // and the other one under a pointer
     btn.innerHTML = '<img class="ct-switch-gold" src="' + MARK + '" alt="" width="28" height="28">' +
@@ -155,7 +175,7 @@
   // another open tab switched: follow it (no transition, it is not looking)
   window.addEventListener('storage', function (e) {
     if (e.key !== KEY) return;
-    var t = e.newValue === 'color' ? 'color' : e.newValue === 'gold' ? 'gold' : null;
+    var t = pick(e.newValue);
     if (t && t !== current()) apply(t);
   });
   if (window.matchMedia) {
@@ -164,5 +184,13 @@
   }
   paintMeta(current());
 
-  window.CarinoTheme = { current: current, apply: apply };
+  // set(t): a theme chosen directly (the navbar's Settings), remembered like a click on the mark
+  function set(t) {
+    t = pick(t);
+    if (!t || t === current()) return;
+    var btn = document.getElementById('ctSwitch');
+    pending = THEMES[(THEMES.indexOf(t) + THEMES.length - 1) % THEMES.length];   // toggle() goes on from here to t
+    if (btn) toggle(btn); else { remember(t); apply(t); }
+  }
+  window.CarinoTheme = { current: current, apply: apply, set: set, themes: THEMES };
 })();
