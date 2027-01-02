@@ -98,7 +98,14 @@
                  notifications behave (Do Not Disturb, what the button
                  shows; kept in this browser, localStorage carino-slash), and
                  the page's own settings: <div data-carino-settings hidden>
-                 anywhere in the page, moved in like data-carino-about.
+                 anywhere in the page, moved in like data-carino-about,
+                 under "This page" (or the attribute's value:
+                 data-carino-settings="Data"). CarinoNav.settings(at) opens
+                 the window there, scrolled to `at` (an element or selector
+                 inside it), its first control focused. CarinoNav.close(),
+                 CarinoNav.isOpen(tab); every tab shown fires
+                 carino:abouttab {tab} (fill the page's settings there),
+                 and {tab: null} when the window closes.
      How to use  <div data-carino-howto hidden> anywhere in the page; the
                  tab is left out when a page has none. It sits just above
                  About, last in the tabs.
@@ -451,6 +458,10 @@
     + '#carinoNav .cn-tab[aria-selected="true"]{border-bottom-color:var(--cn-accent);}'
     + '#carinoNav .cn-panels{flex:1 1 auto;}#carinoNav .cn-p-about{padding-top:28px;}'
     + '#carinoNav .cn-x{top:9px;right:10px;}}'
+    // a touch screen (or a phone): every control of the window a 44px target
+    + '@media(pointer:coarse),(max-width:640px){'
+    + '#carinoNav .cn-x,#carinoNav .cn-nt-x{width:44px;height:44px;}'
+    + '#carinoNav .cn-tab,#carinoNav .cn-help .cn-lang,#carinoNav .cn-pillbtn,#carinoNav .cn-brochure{min-height:44px;}}'
     + '@media(prefers-reduced-motion:reduce){#carinoNav .cn-help,#carinoNav .cn-help-card{animation:none;}#carinoNav .cn-way{transition:none;}}'
     // Immersive: collapse the bar's own height so the stage below takes it.
     + '#carinoNav{transition:margin-top .25s ease,opacity .25s ease;}'
@@ -1370,7 +1381,8 @@
         + [['off', 'Nothing'], ['dot', 'A dot'], ['count', 'The count']].map(function (b) {
           return '<button type="button" class="cn-lang" role="radio" data-badge="' + b[0] + '"><span data-cn-t="' + b[1] + '"></span></button>';
         }).join('') + '</div></div>'
-        + '<div class="cn-own"' + (ownSettings ? '' : ' hidden') + '><h4 class="cn-set-h" data-cn-t="This page"></h4></div>',
+        + '<div class="cn-own"' + (ownSettings ? '' : ' hidden') + '><h4 class="cn-set-h" data-cn-t="'
+          + esc((ownSettings && ownSettings.getAttribute('data-carino-settings')) || 'This page') + '"></h4></div>',
       about: '<div class="cn-ab-main"><h2 id="cnHelpTitle"></h2><p id="cnHelpLine"></p><div class="cn-bigmark" aria-hidden="true"></div></div>',
       howto: '<h3 data-cn-t="How to use"></h3>',
       contact: '<h3 data-cn-t="Contact"></h3><div class="cn-ways">' + way(LINKEDIN_URL, LI, 'LinkedIn', 'Write to me on LinkedIn.') + '</div>'
@@ -1485,6 +1497,8 @@
         if (on && t.scrollIntoView && window.matchMedia('(max-width:640px)').matches) t.scrollIntoView({ block: 'nearest', inline: 'nearest' });
       });
       pop.querySelector('.cn-panels').scrollTop = 0;
+      // a page's own settings can fill their fields from what is saved when they are shown
+      try { window.dispatchEvent(new CustomEvent('carino:abouttab', { detail: { tab: id } })); } catch (e) {}
     }
     // a sideways swipe on the content moves to the next or previous tab
     var panelsEl = pop.querySelector('.cn-panels'), sx = null, sy = 0;
@@ -1583,8 +1597,10 @@
     });
 
     function open(on) {
+      var was = !pop.hidden;
       pop.hidden = !on;
       btn.setAttribute('aria-expanded', on ? 'true' : 'false');
+      if (!on && was) { try { window.dispatchEvent(new CustomEvent('carino:abouttab', { detail: { tab: null } })); } catch (e) {} }
       if (on) {
         var menu = nav.querySelector('.cn-more-menu'); if (menu) menu.hidden = true;
         renderLangs(nav);
@@ -1624,7 +1640,21 @@
         if (l) l.focus({ preventScroll: false });
       }
     };
-    window.CarinoNav.settings = function () { window.CarinoNav.about('settings'); };
+    // CarinoNav.settings(at): the window on Settings; at (an element, or a selector, of the page's own settings)
+    // is scrolled to the top and its first control takes the focus, so a page's "set this up" link lands there
+    window.CarinoNav.close = function () { if (!pop.hidden) { open(false); btn.focus({ preventScroll: true }); } };
+    window.CarinoNav.isOpen = function (tab) {
+      return !pop.hidden && (!tab || !!pop.querySelector('#cnTab-' + tab + '[aria-selected="true"]'));
+    };
+    window.CarinoNav.settings = function (at) {
+      window.CarinoNav.about('settings');
+      var el = typeof at === 'string' ? pop.querySelector(at) : at;
+      if (!el || !pop.contains(el)) return;
+      if (el.closest) { var d = el.closest('details'); if (d) d.open = true; }
+      if (el.scrollIntoView) el.scrollIntoView({ block: 'start' });
+      var f = el.matches && el.matches('input,select,textarea,button') ? el : el.querySelector && el.querySelector('input:not([type=hidden]),select,textarea,button');
+      if (f && f.focus) f.focus({ preventScroll: true });
+    };
   }
 
   // ---- fitting ----------------------------------------------------------
