@@ -106,6 +106,16 @@
                  CarinoNav.isOpen(tab); every tab shown fires
                  carino:abouttab {tab} (fill the page's settings there),
                  and {tab: null} when the window closes.
+     Accessibility  the end of Settings' own scroll, with a tab of its own
+                 (it lands there; the light follows the scroll): Colour
+                 vision, Typical, Red-green or Blue-yellow, kept like the
+                 theme (the carino-cvd cookie across *.carino.systems, and
+                 this browser) as <html data-carino-cvd="rg" | "by">, which
+                 carino-ui.css and carino-theme.css answer with status
+                 colours made for that eye (DESIGN.md); and what the system
+                 asks for (reduced motion, more contrast, forced colours),
+                 which the design answers without a switch here.
+                 CarinoNav.vision(v) reads or sets it; carino:visionchange.
      How to use  <div data-carino-howto hidden> anywhere in the page; the
                  tab is left out when a page has none. It sits just above
                  About, last in the tabs.
@@ -315,7 +325,17 @@
     + '#carinoNav .cn-ab-sec h3{font-size:1.1rem;}'
     + '#carinoNav .cn-set-h{margin:22px 0 10px;font:700 .72rem/1.2 var(--cn-mono);letter-spacing:.12em;text-transform:uppercase;color:var(--cn-accent);}'
     + '#carinoNav .cn-panel h3 + .cn-set-h{margin-top:4px;}'
-    + '#carinoNav .cn-themes,#carinoNav .cn-nt-badge,#carinoNav .cn-nt-acts{display:flex;flex-wrap:wrap;gap:8px;}'
+    + '#carinoNav .cn-themes,#carinoNav .cn-nt-badge,#carinoNav .cn-nt-acts,#carinoNav .cn-cvd{display:flex;flex-wrap:wrap;gap:8px;}'
+    + '#carinoNav .cn-access{margin-top:30px;padding-top:20px;border-top:1px solid var(--cn-border);}'
+    + '#carinoNav .cn-cvd .cn-lang{width:auto;flex:0 0 auto;padding:9px 16px;display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;}'
+    + '#carinoNav .cn-cvd .cn-lang small{margin:0;}'
+    + '#carinoNav .cn-cv-note,#carinoNav .cn-cv-same{font-size:.86rem !important;}'
+    + '#carinoNav .cn-cv-prev{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 4px;}'
+    + '#carinoNav .cn-cv-pill{--c:var(--ok,#6cf489);display:inline-flex;align-items:center;gap:6px;padding:4px 11px;border-radius:999px;font-size:.82rem;font-weight:600;color:var(--c);background:color-mix(in srgb,var(--c) 10%,transparent);}'
+    + '#carinoNav .cn-cv-warn{--c:var(--warn,#eab308);}#carinoNav .cn-cv-err{--c:var(--err,#ef4444);}#carinoNav .cn-cv-info{--c:var(--info,#1399cd);}'
+    + '#carinoNav .cn-sys{list-style:none;margin:0;padding:0;display:grid;gap:6px;}'
+    + '#carinoNav .cn-sys li{display:flex;justify-content:space-between;max-width:320px;font-size:.9rem;}#carinoNav .cn-sys small{font-family:var(--cn-mono);color:var(--cn-muted);}'
+    + '@media(forced-colors:active){#carinoNav .cn-cv-pill{forced-color-adjust:none;color:CanvasText;background:Canvas;border:1px solid CanvasText;}}'
     + '#carinoNav .cn-themes .cn-lang,#carinoNav .cn-nt-badge .cn-lang,#carinoNav .cn-nt-acts .cn-lang{width:auto;flex:0 0 auto;padding:9px 16px;}'
     + '#carinoNav .cn-nt-dnd small{margin-left:10px;}'
     + '#carinoNav .cn-nt-status{color:var(--cn-text) !important;font-size:1.05rem !important;}'
@@ -501,6 +521,25 @@
 
   var L10N = {
     es: {
+      // Accessibility, colour vision (2027-01-02)
+      'Accessibility': 'Accesibilidad',
+      'Colour vision': 'Visión del color',
+      'Status colours (fine, warning, error, information) drawn so your eyes can tell them apart. Their shapes and words always go with them.': 'Los colores de estado (bien, aviso, error, información) se dibujan para que tus ojos los distingan. Sus formas y palabras siempre los acompañan.',
+      'Typical': 'Típica',
+      'As designed': 'Como se diseñó',
+      'Red-green': 'Rojo-verde',
+      'Protanopia, deuteranopia': 'Protanopía, deuteranopía',
+      'Blue-yellow': 'Azul-amarillo',
+      'Tritanopia': 'Tritanopía',
+      'Fine': 'Bien',
+      'Warning': 'Aviso',
+      'Error': 'Error',
+      'Information': 'Información',
+      'In this theme the colours are already as far apart as they can be and still read: their shapes and words carry the rest.': 'En este tema los colores ya están tan separados como es posible sin dejar de leerse: sus formas y palabras hacen el resto.',
+      'From your system': 'De tu sistema',
+      'Reduce motion': 'Reducir movimiento',
+      'More contrast': 'Más contraste',
+      'Forced colours': 'Colores forzados',
       // Settings & About, the Slash button (2027-01-01)
       'Shows the offers and news Carino publishes: it reads them from shop.carino.systems every few minutes, the same file for everyone.': 'Muestra las ofertas y novedades que publica Carino: las lee de shop.carino.systems cada pocos minutos, el mismo archivo para todos.',
       'This site': 'Este sitio',
@@ -586,6 +625,25 @@
       'A permissive licence: you may use, change, share and sell it, as long as you keep its notices and mark the files you changed. It includes a patent licence.': 'Una licencia permisiva: puedes usarlo, modificarlo, compartirlo y venderlo, siempre que conserves sus avisos y señales los archivos que cambiaste. Incluye una licencia de patentes.',
     },
     'pt-BR': {
+      // Accessibility, colour vision (2027-01-02)
+      'Accessibility': 'Acessibilidade',
+      'Colour vision': 'Visão de cores',
+      'Status colours (fine, warning, error, information) drawn so your eyes can tell them apart. Their shapes and words always go with them.': 'As cores de status (ok, aviso, erro, informação) são desenhadas para que seus olhos as distingam. Suas formas e palavras sempre as acompanham.',
+      'Typical': 'Típica',
+      'As designed': 'Como foi projetado',
+      'Red-green': 'Vermelho-verde',
+      'Protanopia, deuteranopia': 'Protanopia, deuteranopia',
+      'Blue-yellow': 'Azul-amarelo',
+      'Tritanopia': 'Tritanopia',
+      'Fine': 'Ok',
+      'Warning': 'Aviso',
+      'Error': 'Erro',
+      'Information': 'Informação',
+      'In this theme the colours are already as far apart as they can be and still read: their shapes and words carry the rest.': 'Neste tema as cores já estão tão separadas quanto possível sem deixar de ser legíveis: suas formas e palavras fazem o resto.',
+      'From your system': 'Do seu sistema',
+      'Reduce motion': 'Reduzir movimento',
+      'More contrast': 'Mais contraste',
+      'Forced colours': 'Cores forçadas',
       // Settings & About, the Slash button (2027-01-01)
       'Shows the offers and news Carino publishes: it reads them from shop.carino.systems every few minutes, the same file for everyone.': 'Mostra as ofertas e novidades que a Carino publica: lê-as de shop.carino.systems a cada poucos minutos, o mesmo arquivo para todos.',
       'This site': 'Este site',
@@ -671,6 +729,25 @@
       'A permissive licence: you may use, change, share and sell it, as long as you keep its notices and mark the files you changed. It includes a patent licence.': 'Uma licença permissiva: você pode usá-lo, modificá-lo, compartilhá-lo e vendê-lo, desde que mantenha os avisos e marque os arquivos que alterou. Inclui uma licença de patentes.',
     },
     ja: {
+      // Accessibility, colour vision (2027-01-02)
+      'Accessibility': 'アクセシビリティ',
+      'Colour vision': '色覚',
+      'Status colours (fine, warning, error, information) drawn so your eyes can tell them apart. Their shapes and words always go with them.': '状態の色（正常・注意・エラー・情報）は、見分けやすいように描かれます。形と言葉が常に添えられます。',
+      'Typical': '標準',
+      'As designed': 'デザインどおり',
+      'Red-green': '赤緑',
+      'Protanopia, deuteranopia': '1型・2型色覚',
+      'Blue-yellow': '青黄',
+      'Tritanopia': '3型色覚',
+      'Fine': '正常',
+      'Warning': '注意',
+      'Error': 'エラー',
+      'Information': '情報',
+      'In this theme the colours are already as far apart as they can be and still read: their shapes and words carry the rest.': 'このテーマでは、読みやすさを保てる範囲で色はすでに最大限離れています。形と言葉がそれを補います。',
+      'From your system': 'システムの設定',
+      'Reduce motion': '視差効果を減らす',
+      'More contrast': 'コントラストを上げる',
+      'Forced colours': '強制カラー',
       // Settings & About, the Slash button (2027-01-01)
       'Shows the offers and news Carino publishes: it reads them from shop.carino.systems every few minutes, the same file for everyone.': 'Carino が公開するセールやお知らせを表示します。数分ごとに shop.carino.systems から読み込みます（全員に同じファイル）。',
       'This site': 'このサイト',
@@ -756,6 +833,25 @@
       'A permissive licence: you may use, change, share and sell it, as long as you keep its notices and mark the files you changed. It includes a patent licence.': '寛容なライセンスです。表示を残し、変更したファイルを明示する限り、使用、変更、共有、販売ができます。特許ライセンスも含まれます。',
     },
     ru: {
+      // Accessibility, colour vision (2027-01-02)
+      'Accessibility': 'Специальные возможности',
+      'Colour vision': 'Цветовое зрение',
+      'Status colours (fine, warning, error, information) drawn so your eyes can tell them apart. Their shapes and words always go with them.': 'Цвета состояний (норма, предупреждение, ошибка, информация) подобраны так, чтобы их было легко различить. Форма и подпись всегда идут вместе с цветом.',
+      'Typical': 'Обычное',
+      'As designed': 'Как задумано',
+      'Red-green': 'Красно-зелёное',
+      'Protanopia, deuteranopia': 'Протанопия, дейтеранопия',
+      'Blue-yellow': 'Сине-жёлтое',
+      'Tritanopia': 'Тританопия',
+      'Fine': 'Норма',
+      'Warning': 'Предупреждение',
+      'Error': 'Ошибка',
+      'Information': 'Информация',
+      'In this theme the colours are already as far apart as they can be and still read: their shapes and words carry the rest.': 'В этой теме цвета уже разнесены настолько, насколько возможно без потери читаемости: остальное передают форма и подпись.',
+      'From your system': 'Из настроек системы',
+      'Reduce motion': 'Уменьшение движения',
+      'More contrast': 'Повышенный контраст',
+      'Forced colours': 'Принудительные цвета',
       // Settings & About, the Slash button (2027-01-01)
       'Shows the offers and news Carino publishes: it reads them from shop.carino.systems every few minutes, the same file for everyone.': 'Показывает предложения и новости, которые публикует Carino: читает их с shop.carino.systems каждые несколько минут, один и тот же файл для всех.',
       'This site': 'Этот сайт',
@@ -1097,6 +1193,36 @@
   // "caught up". Do Not Disturb and what the button shows (nothing, a dot, the count) are the visitor's, kept in
   // this browser. Arrivals bounce the slash once (320 ms, 2 px), never while Do Not Disturb is on or under reduced
   // motion; turning Do Not Disturb off replays nothing.
+  // ---- Colour vision (Settings, Accessibility; 2027-01-02) ---------------
+  // <html data-carino-cvd="rg" | "by">: carino-ui.css and carino-theme.css give the status colours a set made for
+  // readers without red or green cones (rg) or without blue cones (by); no attribute, the colours as designed.
+  // Kept like the theme: the carino-cvd cookie across *.carino.systems, and this browser. The head snippet applies
+  // it before the first paint; this does too, for a page whose snippet is older.
+  var CVD_KEY = 'carino-cvd';
+  function visionNow() { var v = document.documentElement.getAttribute('data-carino-cvd'); return v === 'rg' || v === 'by' ? v : 'typical'; }
+  function visionSaved() {
+    var v = null;
+    try { var m = document.cookie.match(/(?:^|;\s*)carino-cvd=([^;]*)/); if (m) v = decodeURIComponent(m[1]); } catch (e) {}
+    if (!v) { try { v = localStorage.getItem(CVD_KEY); } catch (e) {} }
+    return v === 'rg' || v === 'by' ? v : 'typical';
+  }
+  function visionApply(v) {
+    var d = document.documentElement;
+    if (v === 'rg' || v === 'by') d.setAttribute('data-carino-cvd', v); else d.removeAttribute('data-carino-cvd');
+  }
+  function visionSet(v) {
+    v = v === 'rg' || v === 'by' ? v : 'typical';
+    visionApply(v);
+    try { if (v === 'typical') localStorage.removeItem(CVD_KEY); else localStorage.setItem(CVD_KEY, v); } catch (e) {}
+    var domain = /(^|\.)carino\.systems$/.test(location.hostname) ? '; Domain=.carino.systems' : '';
+    try {
+      document.cookie = CVD_KEY + '=' + (v === 'typical' ? '' : v) + '; Path=/; Max-Age=' + (v === 'typical' ? 0 : 31536000)
+        + '; SameSite=Lax' + domain + (location.protocol === 'https:' ? '; Secure' : '');
+    } catch (e) {}
+    try { window.dispatchEvent(new CustomEvent('carino:visionchange', { detail: { vision: v } })); } catch (e) {}
+  }
+  visionApply(visionSaved());
+
   var SLASH_KEY = 'carino-slash';
   var SLASH = (function () {
     var o = {};
@@ -1355,6 +1481,7 @@
     var TABS = [
       ['notices', 'Notifications'],
       ['settings', 'Settings'],
+      ['access', 'Accessibility'],   // the end of Settings' own scroll, with a tab of its own
       ['howto', 'How to use', !howto],
       ['about', 'About']
     ];
@@ -1382,7 +1509,21 @@
           return '<button type="button" class="cn-lang" role="radio" data-badge="' + b[0] + '"><span data-cn-t="' + b[1] + '"></span></button>';
         }).join('') + '</div></div>'
         + '<div class="cn-own"' + (ownSettings ? '' : ' hidden') + '><h4 class="cn-set-h" data-cn-t="'
-          + esc((ownSettings && ownSettings.getAttribute('data-carino-settings')) || 'This page') + '"></h4></div>',
+          + esc((ownSettings && ownSettings.getAttribute('data-carino-settings')) || 'This page') + '"></h4></div>'
+        // Accessibility: the last part of Settings (its tab lands here, and lights while it is in view)
+        + '<section class="cn-access" id="cnSec-access" aria-labelledby="cnAccessH"><h3 id="cnAccessH" data-cn-t="Accessibility"></h3>'
+        + '<h4 class="cn-set-h" data-cn-t="Colour vision"></h4>'
+        + '<p class="cn-cv-note" data-cn-t="Status colours (fine, warning, error, information) drawn so your eyes can tell them apart. Their shapes and words always go with them."></p>'
+        + '<div class="cn-cvd" role="radiogroup">'
+        + [['typical', 'Typical', 'As designed'], ['rg', 'Red-green', 'Protanopia, deuteranopia'], ['by', 'Blue-yellow', 'Tritanopia']].map(function (b) {
+          return '<button type="button" class="cn-lang" role="radio" data-cvd="' + b[0] + '"><span data-cn-t="' + b[1] + '"></span><small data-cn-t="' + b[2] + '"></small></button>';
+        }).join('') + '</div>'
+        + '<div class="cn-cv-prev" aria-hidden="true">'
+        + [['ok', '✓', 'Fine'], ['warn', '!', 'Warning'], ['err', '✖', 'Error'], ['info', 'i', 'Information']].map(function (p) {
+          return '<span class="cn-cv-pill cn-cv-' + p[0] + '"><b>' + p[1] + '</b><span data-cn-t="' + p[2] + '"></span></span>';
+        }).join('') + '</div>'
+        + '<p class="cn-cv-same" hidden data-cn-t="In this theme the colours are already as far apart as they can be and still read: their shapes and words carry the rest."></p>'
+        + '<h4 class="cn-set-h" data-cn-t="From your system"></h4><ul class="cn-sys"></ul></section>',
       about: '<div class="cn-ab-main"><h2 id="cnHelpTitle"></h2><p id="cnHelpLine"></p><div class="cn-bigmark" aria-hidden="true"></div></div>',
       howto: '<h3 data-cn-t="How to use"></h3>',
       contact: '<h3 data-cn-t="Contact"></h3><div class="cn-ways">' + way(LINKEDIN_URL, LI, 'LinkedIn', 'Write to me on LinkedIn.') + '</div>'
@@ -1415,11 +1556,11 @@
       + '<button type="button" class="cn-x">' + svg(CLOSE) + '</button>'
       + '<div class="cn-abtabs" role="tablist" aria-orientation="vertical">'
       + TABS.map(function (t) {
-        return '<button type="button" class="cn-tab" role="tab" id="cnTab-' + t[0] + '" aria-controls="cnPanel-' + t[0] + '" aria-selected="false" tabindex="-1"'
+        return '<button type="button" class="cn-tab" role="tab" id="cnTab-' + t[0] + '" aria-controls="cnPanel-' + (t[0] === 'access' ? 'settings' : t[0]) + '" aria-selected="false" tabindex="-1"'
           + (t[2] || t[0] === 'notices' ? ' hidden' : '') + ' data-cn-t="' + t[1] + '"></button>';
       }).join('')
       + '</div><div class="cn-panels">'
-      + TABS.map(function (t) {
+      + TABS.filter(function (t) { return t[0] !== 'access'; }).map(function (t) {
         return '<section class="cn-panel cn-p-' + t[0] + '" role="tabpanel" id="cnPanel-' + t[0] + '" aria-labelledby="cnTab-' + t[0] + '" hidden>' + (t[2] ? '' : panels[t[0]]) + '</section>';
       }).join('')
       + '</div></div>';
@@ -1481,25 +1622,50 @@
     var tabs = Array.prototype.slice.call(pop.querySelectorAll('.cn-tab'));
     var current = 'notices';
     nav.showTab = function (id, focus) { show(id, focus); };
-    function show(id, focus) {
+    // Accessibility is the end of Settings' panel: its tab shows that panel scrolled to the section, and the scroll
+    // itself moves the light between the two (keepScroll: only the tab changes)
+    var panelOf = function (id) { return id === 'access' ? 'settings' : id; };
+    function show(id, focus, keepScroll) {
       var live = tabs.filter(function (x) { return !x.hidden; }).map(function (x) { return x.id.slice(6); });
-      var dir = live.indexOf(id) - live.indexOf(current);
+      var pid = panelOf(id), samePanel = pid === panelOf(current) && !pop.querySelector('#cnPanel-' + pid).hidden;
+      var dir = samePanel ? 0 : live.indexOf(id) - live.indexOf(current);
       current = id;
       tabs.forEach(function (t) {
         var on = t.id === 'cnTab-' + id;
         t.setAttribute('aria-selected', on ? 'true' : 'false');
         t.tabIndex = on ? 0 : -1;
-        var panel = pop.querySelector('#' + t.getAttribute('aria-controls'));
-        panel.hidden = !on;
-        panel.classList.remove('cn-from-r', 'cn-from-l');
-        if (on && dir) { void panel.offsetWidth; panel.classList.add(dir > 0 ? 'cn-from-r' : 'cn-from-l'); }
         if (on && focus) t.focus({ preventScroll: true });
         if (on && t.scrollIntoView && window.matchMedia('(max-width:640px)').matches) t.scrollIntoView({ block: 'nearest', inline: 'nearest' });
       });
-      pop.querySelector('.cn-panels').scrollTop = 0;
+      Array.prototype.forEach.call(pop.querySelectorAll('.cn-panel'), function (panel) {
+        var on = panel.id === 'cnPanel-' + pid;
+        panel.hidden = !on;
+        if (samePanel) return;
+        panel.classList.remove('cn-from-r', 'cn-from-l');
+        if (on && dir) { void panel.offsetWidth; panel.classList.add(dir > 0 ? 'cn-from-r' : 'cn-from-l'); }
+      });
+      if (keepScroll) return;
+      var box = pop.querySelector('.cn-panels'), sec = pop.querySelector('#cnSec-access');
+      // at least the window's height, so its tab brings its heading to the top
+      if (sec && pid === 'settings') sec.style.minHeight = Math.max(0, box.clientHeight - 24) + 'px';
+      spyOff = true;
+      if (id === 'access' && sec) box.scrollTop = Math.max(0, box.scrollTop + sec.getBoundingClientRect().top - box.getBoundingClientRect().top - 8);
+      else if (!samePanel || id === 'settings') box.scrollTop = 0;
+      setTimeout(function () { spyOff = false; }, 80);
       // a page's own settings can fill their fields from what is saved when they are shown
-      try { window.dispatchEvent(new CustomEvent('carino:abouttab', { detail: { tab: id } })); } catch (e) {}
+      if (!samePanel) { try { window.dispatchEvent(new CustomEvent('carino:abouttab', { detail: { tab: pid } })); } catch (e) {} }
     }
+    // the light follows the scroll: Accessibility once its section reaches the upper part of the window
+    var spyOff = false;
+    pop.querySelector('.cn-panels').addEventListener('scroll', function () {
+      if (spyOff || (current !== 'settings' && current !== 'access')) return;
+      var box = this, sec = pop.querySelector('#cnSec-access');
+      if (!sec) return;
+      var top = sec.getBoundingClientRect().top - box.getBoundingClientRect().top;
+      var end = box.scrollTop + box.clientHeight >= box.scrollHeight - 2;
+      var want = top <= box.clientHeight * 0.4 || (end && top < box.clientHeight * 0.7) ? 'access' : 'settings';
+      if (want !== current) show(want, false, true);
+    }, { passive: true });
     // a sideways swipe on the content moves to the next or previous tab
     var panelsEl = pop.querySelector('.cn-panels'), sx = null, sy = 0;
     panelsEl.addEventListener('touchstart', function (e) {
@@ -1548,6 +1714,32 @@
 
     // the theme: carino-theme.js does it (it remembers the choice and plays its transition); an older copy without
     // set() has two themes and its switch goes from one to the other
+    function paintAccess() {
+      var v = visionNow(), d = document.documentElement;
+      Array.prototype.forEach.call(pop.querySelectorAll('.cn-cvd .cn-lang'), function (b) {
+        b.setAttribute('aria-checked', b.getAttribute('data-cvd') === v ? 'true' : 'false');
+      });
+      // an option that changes nothing in this theme says so (Colourful light: no room on a light page)
+      var same = false;
+      if (v !== 'typical') {
+        var read = function () { var cs = getComputedStyle(d); return ['--ok', '--warn', '--err', '--info'].map(function (k) { return cs.getPropertyValue(k).trim(); }).join(); };
+        var now = read(); d.removeAttribute('data-carino-cvd'); same = read() === now; d.setAttribute('data-carino-cvd', v);
+      }
+      pop.querySelector('.cn-cv-same').hidden = !same;
+      // what the system asks for, answered by the design without a switch here
+      pop.querySelector('.cn-sys').innerHTML = [['(prefers-reduced-motion: reduce)', 'Reduce motion'], ['(prefers-contrast: more)', 'More contrast'], ['(forced-colors: active)', 'Forced colours']].map(function (q) {
+        var on = !!(window.matchMedia && matchMedia(q[0]).matches);
+        return '<li><span>' + esc(tr(q[1])) + '</span><small>' + esc(tr(on ? 'On' : 'Off')) + '</small></li>';
+      }).join('');
+    }
+    pop.querySelector('.cn-cvd').addEventListener('click', function (e) {
+      var b = e.target.closest && e.target.closest('.cn-lang');
+      if (!b) return;
+      visionSet(b.getAttribute('data-cvd'));
+      paintAccess();
+    });
+    window.addEventListener('carino:themechange', function () { setTimeout(paintAccess, 0); });
+    window.addEventListener('carino:visionchange', function () { setTimeout(paintAccess, 0); });
     function paintThemes() {
       var t = window.CarinoTheme ? window.CarinoTheme.current() : 'gold';
       var three = !!(window.CarinoTheme && window.CarinoTheme.set);
@@ -1607,6 +1799,7 @@
         paintMark(nav);
         paintFonts(nav);
         paintThemes();
+        paintAccess();
         paintSlash(nav);
         // the notifications first, when there are any; else Settings
         show(SLASH.items.length ? 'notices' : 'settings', true);
@@ -1631,6 +1824,7 @@
       open(true);
       var section = { contact: 1, licence: 1, legal: 1 }[tab] ? tab : '';
       if (tab === 'language') tab = 'settings';
+      if (tab === 'accessibility' || tab === 'vision') tab = 'access';
       if (section) tab = 'about';
       if (tab && pop.querySelector('#cnTab-' + tab + ':not([hidden])')) show(tab, true);
       var at = section && pop.querySelector('#cnSec-' + section);
@@ -1644,8 +1838,11 @@
     // is scrolled to the top and its first control takes the focus, so a page's "set this up" link lands there
     window.CarinoNav.close = function () { if (!pop.hidden) { open(false); btn.focus({ preventScroll: true }); } };
     window.CarinoNav.isOpen = function (tab) {
-      return !pop.hidden && (!tab || !!pop.querySelector('#cnTab-' + tab + '[aria-selected="true"]'));
+      // Settings is open while its panel shows, its Accessibility part included
+      var sel = tab === 'settings' ? '#cnTab-settings[aria-selected="true"],#cnTab-access[aria-selected="true"]' : '#cnTab-' + tab + '[aria-selected="true"]';
+      return !pop.hidden && (!tab || !!pop.querySelector(sel));
     };
+    window.CarinoNav.vision = function (v) { if (v === undefined) return visionNow(); visionSet(v); };
     window.CarinoNav.settings = function (at) {
       window.CarinoNav.about('settings');
       var el = typeof at === 'string' ? pop.querySelector(at) : at;
